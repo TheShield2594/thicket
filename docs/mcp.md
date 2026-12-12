@@ -178,9 +178,8 @@ out.
 **Privacy.** With Composio, your sign-ins to those apps are held by
 Composio and every call goes through their servers. For privacy-sensitive
 services (Gmail, calendars, notes), prefer a direct MCP server you run
-yourself or sign in to directly ([OAuth](#services-you-sign-in-to-oauth)),
-or, for calendars, Thicket's own read-only [calendar](calendar.md)
-(CalDAV and ICS). Approvals and permission levels apply to Composio's
+yourself or sign in to directly ([OAuth](#services-you-sign-in-to-oauth)).
+Approvals and permission levels apply to Composio's
 tools like any other.
 
 ## Approvals and permission levels
@@ -264,7 +263,7 @@ clears them.
 
 Every action a sprig takes that changes something (an integration tool
 that isn't read-only, scheduling a job, making a webhook or trigger) goes
-in the [trail](household.md#the-trail) with one plain sentence written by
+in the [trail](operations.md#the-trail) with one plain sentence written by
 Thicket, not the model, and that sentence is posted in the chat right after
 the reply:
 

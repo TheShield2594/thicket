@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
-	"strings"
 
 	"github.com/theshield2594/thicket/internal/memory"
 	"github.com/theshield2594/thicket/internal/store"
@@ -76,35 +75,6 @@ func (d *Dashboard) memories(ctx context.Context, u *store.User, p *pageData) er
 	}
 	p.MemBlocks = append(p.MemBlocks, own)
 	p.MemCount = own.Count
-	if u.IsKid() {
-		return nil
-	}
-	for _, c := range d.Chars.All() {
-		if !c.IsKid() || !c.IsParent(u.ID) {
-			continue
-		}
-		mems, err := d.Memories.ListMemories(ctx, u, c.ID)
-		if err != nil {
-			return err
-		}
-		b := d.memBlock(mems, u)
-		var names []string
-		for _, id := range c.Kids {
-			name := "Kid " + strconv.FormatInt(id, 10)
-			if k, err := d.DB.UserByID(ctx, id); err == nil && k.Name != "" {
-				name = k.Name
-			}
-			names = append(names, name)
-			b.Kids = append(b.Kids, option{strconv.FormatInt(id, 10), name})
-		}
-		if len(b.Kids) < 2 {
-			b.Kids = nil
-		}
-		b.Title = "What " + c.DisplayName() + " remembers about " + strings.Join(names, ", ")
-		b.Note = "You set up " + c.DisplayName() + ", so you can see and change this. It stays between them and " + c.DisplayName() + "."
-		b.Sprig = c.ID
-		p.MemBlocks = append(p.MemBlocks, b)
-	}
 	return nil
 }
 

@@ -169,18 +169,6 @@ func TestStartsWithNoPlugins(t *testing.T) {
 	}
 }
 
-// Kid sprigs can't be given a plugin whose policy keeps kids out, even
-// one read-only tool at a time, and aren't offered its tools.
-func TestKidSprigsRefusedPlugins(t *testing.T) {
-	h := setupHousehold(t)
-	if _, err := h.a.Engine.KidAccess(h.ctx, h.owner, "bramble", []string{"mcp:sandbox/read_file"}, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "can't use the sandbox plugin") {
-		t.Fatalf("a kid sprig was given the sandbox: %v", err)
-	}
-	if _, err := h.a.Engine.KidAccess(h.ctx, h.owner, "bramble", []string{"mcp:ha/get_state"}, nil, nil, nil); err != nil {
-		t.Fatalf("an ordinary read-only tool was refused: %v", err)
-	}
-}
-
 // Turning a plugin's URL off turns its integration off (grants stay); an
 // integration someone added by hand under the same name is left alone.
 // The token file is readable by Thicket's user and group only.

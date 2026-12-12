@@ -21,7 +21,6 @@ import (
 
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/channel/telegram"
-	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/config"
 	"github.com/theshield2594/thicket/internal/secrets"
 	"github.com/theshield2594/thicket/internal/store"
@@ -349,76 +348,5 @@ func TestVoiceNoteGetsVoiceNoteBack(t *testing.T) {
 	a.DB.DB().QueryRow("SELECT COUNT(*) FROM usage WHERE purpose = 'speech' AND model = 'kokoro'").Scan(&n)
 	if n != 3 {
 		t.Fatalf("speech usage rows = %d, want 3", n)
-	}
-}
-
-func TestKidSprigSpeaksOnlyWithParentsSayso(t *testing.T) {
-	a, bot, speech, _, ctx := setupTelegram(t)
-	a.Engine.HandleIncoming(ctx, tgText(42, "hi")) // the owner
-	bot.take()
-	owner, err := a.DB.UserByExternal(ctx, "telegram", "42")
-	if err != nil {
-		t.Fatal(err)
-	}
-	kid, err := a.DB.CreateUser(ctx, "telegram", "77", "Max", store.RoleKid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := character.Parse([]byte(fmt.Sprintf(`---
-id: bramble
-name: Bramble
-role: A friendly companion for Max.
-household: kid
-kids: [%d]
-parents: [%d]
-personality:
-  traits: [playful]
-voice:
-  style: [short and kind]
-  speaks: always
----
-Bramble likes games.
-`, kid.ID, owner.ID)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Chars.Write(ctx, c); err != nil {
-		t.Fatal(err)
-	}
-
-	// Before any sprig has talked in the kid's chat, "voice off" is for
-	// the sprig that would answer: the kid's own, not the host.
-	a.Engine.HandleIncoming(ctx, tgText(77, "voice off"))
-	if posts := bot.take(); len(posts) != 1 || !strings.Contains(posts[0]["text"], "only write") || strings.Contains(posts[0]["text"], "Patch") {
-		t.Fatalf("kid's voice off: %v", posts)
-	}
-	if mode, _ := a.DB.SpeechMode(ctx, kid.ID, "bramble"); mode != store.SpeechOff {
-		t.Fatalf("bramble's mode = %q", mode)
-	}
-	if host, _ := a.Chars.Host(); host != nil {
-		if mode, _ := a.DB.SpeechMode(ctx, kid.ID, host.ID); mode != store.SpeechFull {
-			t.Fatalf("voice off went to the host: %q", mode)
-		}
-	}
-	a.Engine.HandleIncoming(ctx, tgText(77, "voice full"))
-	bot.take()
-
-	a.Engine.HandleIncoming(ctx, tgText(77, "hello!"))
-	if posts := bot.take(); len(posts) != 1 || posts[0]["method"] != "sendMessage" {
-		t.Fatalf("kid sprig spoke without a parent's say-so: %v", posts)
-	}
-	a.Engine.HandleIncoming(ctx, tgText(77, "voice"))
-	if posts := bot.take(); len(posts) != 1 || !strings.Contains(posts[0]["text"], "grown-up") {
-		t.Fatalf("voice status for a kid: %v", posts)
-	}
-	if _, err := a.Engine.KidAccess(ctx, owner, "bramble", nil, nil, []string{character.AllowVoice}, nil); err != nil {
-		t.Fatal(err)
-	}
-	a.Engine.HandleIncoming(ctx, tgText(77, "hello again!"))
-	if posts := bot.take(); len(posts) != 2 || posts[1]["method"] != "sendVoice" || posts[1]["caption"] != "<b>Bramble</b>" {
-		t.Fatalf("kid sprig allowed to speak: %v", posts)
-	}
-	if reqs := speech.take(); len(reqs) != 1 {
-		t.Fatalf("speech requests: %v", reqs)
 	}
 }

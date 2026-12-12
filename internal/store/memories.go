@@ -591,3 +591,10 @@ func (s *Store) RollbackRun(ctx context.Context, runID int64) (int, error) {
 	}
 	return len(evs), tx.Commit()
 }
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

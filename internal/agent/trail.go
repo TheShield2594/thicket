@@ -121,8 +121,7 @@ func (n notAllowed) Is(target error) bool { return target == ErrUndoNotAllowed }
 // ErrNotUndoable means the entry has nothing that reverses it.
 var ErrNotUndoable = errors.New("there's no undo for that")
 
-// UndoTrail reverses one trail entry. Only admins undo permission changes;
-// a person may undo events a sprig put on their own calendar.
+// UndoTrail reverses one trail entry. Only admins undo permission changes.
 func (e *Engine) UndoTrail(ctx context.Context, by *store.User, id int64) (string, error) {
 	t, err := e.DB.TrailByID(ctx, id)
 	if err != nil {
@@ -255,19 +254,6 @@ func (e *Engine) undo(ctx context.Context, by *store.User, u trailUndo) (string,
 			return "", err
 		}
 		done = fmt.Sprintf("%s's tools are back to %s", c.DisplayName(), listOr(cp.Tools))
-	case "limits": // under kidMu, checked to be the latest change (UndoTrail)
-		c, ok := e.Chars.Get(u.Character)
-		if !ok {
-			return "", fmt.Errorf("the sprig %q no longer exists", u.Character)
-		}
-		var l character.KidLimits
-		if err := json.Unmarshal(u.Args, &l); err != nil {
-			return "", err
-		}
-		if err := e.writeLimits(ctx, c, l); err != nil {
-			return "", err
-		}
-		done = fmt.Sprintf("%s's time limits are back to %s", c.DisplayName(), describeLimits(l))
 	case "allow": // under kidMu (UndoTrail)
 		c, ok := e.Chars.Get(u.Character)
 		if !ok {
@@ -279,30 +265,6 @@ func (e *Engine) undo(ctx context.Context, by *store.User, u trailUndo) (string,
 			return "", err
 		}
 		done = fmt.Sprintf("%s may see %s again", c.DisplayName(), listOr(cp.Allow))
-	case "event":
-		ev, err := e.DB.SprigEventByID(ctx, u.EventID)
-		if err != nil {
-			return "", err
-		}
-		if !by.IsAdmin() && ev.UserID != by.ID {
-			return "", fmt.Errorf("%w: that event isn't yours to undo", ErrUndoNotAllowed)
-		}
-		if err := e.DB.DeleteSprigEvent(ctx, u.EventID); err != nil {
-			return "", err
-		}
-		done = fmt.Sprintf("%q is off the calendar", ev.Title)
-	case "restore_event":
-		ev, err := e.DB.SprigEventAny(ctx, u.EventID)
-		if err != nil {
-			return "", err
-		}
-		if !by.IsAdmin() && !ev.RemovableBy(by) {
-			return "", fmt.Errorf("%w: that event isn't yours to put back", ErrUndoNotAllowed)
-		}
-		if err := e.DB.RestoreSprigEvent(ctx, u.EventID); err != nil {
-			return "", err
-		}
-		done = fmt.Sprintf("%q is back on the calendar", ev.Title)
 	case "remove_user":
 		if err := e.DB.DeleteFreshUser(ctx, u.UserID); err != nil {
 			return "", err

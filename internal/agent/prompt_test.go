@@ -19,16 +19,17 @@ func hostPrompt(u *store.User, mod func(*promptInput)) string {
 	return buildSystemPrompt(in)
 }
 
-func TestOnboardingCoversHouseholdCalendarSandboxDesktop(t *testing.T) {
+func TestOnboardingCoversSandboxDesktop(t *testing.T) {
 	owner := &store.User{ID: 1, Role: store.RoleOwner}
 	sys := hostPrompt(owner, nil)
-	for _, want := range []string{
-		"just for you, or for your household?", // #34
-		"invite_person", "kid sprig", "family memory",
-		`Calendar → "Connect a calendar"`, "Never connect calendars in chat", `add "calendar"`, // #36
-	} {
+	for _, want := range []string{"First-run onboarding", "set_user_profile", "connect_chat_app", "complete_onboarding"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("owner's onboarding missing %q", want)
+		}
+	}
+	for _, gone := range []string{"household", "kid sprig", "calendar", "preview_character"} {
+		if strings.Contains(sys, gone) {
+			t.Errorf("owner's onboarding still mentions %q", gone)
 		}
 	}
 	// #37: the sandbox only when it's connected; the desktop app only in the web app.
@@ -41,10 +42,10 @@ func TestOnboardingCoversHouseholdCalendarSandboxDesktop(t *testing.T) {
 			t.Errorf("onboarding with the sandbox, in the web app, missing %q", want)
 		}
 	}
-	// After setup: adding people any time, and the sandbox offer while no sprig has it.
+	// After setup: the sandbox offer while no sprig has it.
 	owner.OnboardedAt = time.Now()
 	sys = hostPrompt(owner, func(in *promptInput) { in.onboarded, in.sandbox, in.sandboxIdle = true, true, true })
-	if strings.Contains(sys, "First-run onboarding") || !strings.Contains(sys, "## Adding people") || !strings.Contains(sys, "## The sandbox computer") {
+	if strings.Contains(sys, "First-run onboarding") || !strings.Contains(sys, "## The sandbox computer") {
 		t.Errorf("after onboarding:\n%s", sys)
 	}
 	sys = hostPrompt(owner, func(in *promptInput) { in.onboarded, in.sandbox = true, true })
@@ -56,15 +57,8 @@ func TestOnboardingCoversHouseholdCalendarSandboxDesktop(t *testing.T) {
 func TestNewcomerTour(t *testing.T) {
 	member := &store.User{ID: 2, Role: store.RoleMember}
 	sys := hostPrompt(member, nil)
-	if !strings.Contains(sys, "Welcome tour") || strings.Contains(sys, "First-run onboarding") || strings.Contains(sys, "## Adding people") {
+	if !strings.Contains(sys, "Welcome tour") || strings.Contains(sys, "First-run onboarding") {
 		t.Fatalf("a new member gets the short tour, not the owner's:\n%s", sys)
-	}
-	if strings.Contains(sys, "invited to make a sprig of their own") {
-		t.Error("own-sprig step without the invite asking for it")
-	}
-	member.OwnSprig = true
-	if sys = hostPrompt(member, nil); !strings.Contains(sys, "private: true") {
-		t.Error("own-sprig step missing")
 	}
 	member.OnboardedAt = time.Now()
 	if sys = hostPrompt(member, func(in *promptInput) { in.onboarded = true }); strings.Contains(sys, "Welcome tour") {

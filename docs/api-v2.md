@@ -1,10 +1,9 @@
 # API v2: for apps
 
 `/api/v2` is the versioned API apps use to connect to a self-hosted
-Thicket: the iOS app first. It covers chat, the calendar, the household
-and approvals. Everything follows the same rules as chat and the web app:
-kids see only their kid sprigs, only parents read kid chats, only admins
-change roles and levels, and changes go in the trail.
+Thicket: the iOS app first. It covers chat, memory, people and
+approvals. Everything follows the same rules as chat and the web app:
+only admins change roles and levels, and changes go in the trail.
 
 `GET /api/v2` tells an app what it's talking to:
 `{"name": "thicket", "api": "2.0", "auth": ["password", "link"], "oidc": false}`.
@@ -27,10 +26,10 @@ thread, `<user id>.all` for the room where sprigs are named.
 
 | | |
 |---|---|
-| `GET /api/v2/me` | the user, the sprigs they can talk to, kid sprigs they're a parent of |
+| `GET /api/v2/me` | the user, the sprigs they can talk to |
 | `GET /api/v2/chats/{chat}/messages?before=ID` | history, newest 60 |
 | `POST /api/v2/chats/{chat}/messages` | `{"text": "…"}`, or a multipart form with `text` and `file` parts (images, PDFs, voice messages) |
-| `DELETE /api/v2/chats/{chat}/messages/{id}` | delete (not in kids' chats) |
+| `DELETE /api/v2/chats/{chat}/messages/{id}` | delete |
 | `POST /api/v2/chats/{chat}/messages/{id}/pin` | `{"pinned": true}` |
 | `GET /api/v2/chats/{chat}/messages/{id}/audio` | a spoken reply's audio, for messages with `"audio": true` |
 | `PUT /api/v2/sprigs/{id}/voice` | `{"mode": "brief" \| "full" \| "off"}`: how this sprig speaks to you |
@@ -42,8 +41,8 @@ Replies arrive on the event stream (or poll the history). Each sprig in
 
 ## The weekly digest
 
-The signed-in person's own choice of the [weekly digest](household.md#the-weekly-digest).
-Nobody reads or changes anyone else's; kids get a 403 (they get no digest).
+The signed-in person's own choice of the [weekly digest](operations.md#the-weekly-digest).
+Nobody reads or changes anyone else's.
 
 | | |
 |---|---|
@@ -58,23 +57,13 @@ The web app uses the same endpoints under `/api/`.
 |---|---|
 | `GET /api/v2/approvals` | what's waiting for this person's OK (`always_asks` says why one asks whatever the level, if it does) |
 | `POST /api/v2/approvals/{id}` | `{"approve": true}` or `false` |
-| `GET /api/v2/trail` | permission changes, sprig calendar entries and what sprigs did (admins: all) |
+| `GET /api/v2/trail` | permission changes and what Patch did (admins: all) |
 | `POST /api/v2/trail/{id}/undo` | undo one |
 | `PUT /api/v2/levels` | admins: `{"sprig": "hal", "tool": "mcp_ha__turn_on", "level": "ask"}` (`""` resets) |
 | `GET /api/v2/sprigs/{id}/mail/allowlist` | a sprig's mail allowlist, for whoever may read its mail: `{"allowlist": ["shop@vendor.example", "@vendor.example"]}` |
 | `PATCH /api/v2/sprigs/{id}/mail/allowlist` | its owner only: `{"add": [...], "remove": [...]}`; in the trail. See [Email](mail.md) |
 | `GET /api/v2/sprigs/{id}/browser/allowlist` | the sites a sprig's browser may load, for adults who can see the sprig (a private sprig's: its person): `{"allowlist": ["shop.example"]}` |
 | `PATCH /api/v2/sprigs/{id}/browser/allowlist` | its owner only: `{"add": [...], "remove": [...]}` (site names; a pasted address is cut to its host); in the trail. See [The browser](browser.md) |
-
-## Calendar
-
-| | |
-|---|---|
-| `GET /api/v2/calendar` | `from`, `to` (dates or RFC 3339; default the next 7 days), `layers=events,jobs,outputs`, `sprigs=a,b` (only these), `hide=c` |
-| `GET /api/v2/calendars` | connected calendars (own and shared) |
-| `POST /api/v2/calendars` | connect one: see [Calendar](calendar.md) |
-| `DELETE /api/v2/calendars/{id}` | disconnect one of yours |
-| `DELETE /api/v2/calendar/outputs/{event_id}` | take a sprig output off the calendar: your own, or a shared one (adults). Items the person may remove have `"removable": true`. Returns `{"title", "trail_id"}`; undo the trail entry to put it back |
 
 ## Memory
 
@@ -85,7 +74,7 @@ change from their next reply.
 
 | | |
 |---|---|
-| `GET /api/v2/memories` | `{"facts": [...], "relationship": [...]}`. `?sprig=juniper` narrows to the shared layer and that sprig's own; for a kid sprig you set up, `?sprig=bramble` shows what it remembers about its kids (403 for anyone else) |
+| `GET /api/v2/memories` | `{"facts": [...], "relationship": [...]}`. `?sprig=juniper` narrows to the shared layer and that sprig's own |
 | `POST /api/v2/memories` | `{"sprig": "juniper", "kind": "tone", "content": "Prefers short answers, no emoji."}`. `sprig` `""` is shared with every sprig (facts only); relationship kinds need a sprig. Parents add to a kid sprig's with its id (and `"person": KID_ID` if it has several kids). Locked unless `"locked": false`; `followup` isn't offered |
 | `PATCH /api/v2/memories/{id}` | `{"content": "…", "kind": "likes"}`: locks it too unless `"locked": false` |
 | `PUT /api/v2/memories/{id}/lock` | `{"locked": true}`: the memory review never changes a locked memory |
@@ -97,20 +86,15 @@ Each memory is `{"id", "group": "facts" \| "relationship", "kind",
 "person_name" (when it isn't yours), "locked", "from" (who it came from,
 in words: "memory review", "Patch, in chat", "you", a name), "origin",
 "due_at", "created_at", "updated_at", "undoable"}`. Someone else's memory
-is a 404, as if it didn't exist. Family memory isn't here: it changes
-through family sprigs. The web app uses the same endpoints under `/api/`.
+is a 404, as if it didn't exist. The web app uses the same endpoints under `/api/`.
 
-## Household
+## People
 
 | | |
 |---|---|
 | `GET /api/v2/household` | members and their roles; sprigs and their tiers. Someone else's solo sprig is listed for admins only as `{"tier": "solo", "private": true, "belongs_to": 3}` |
-| `POST /api/v2/household/invites` | admins: `{"name": "Ana", "role": "admin" \| "member" \| "kid", "own_sprig": true}` returns an invite link (7 days). `own_sprig` (adults only): Patch helps them make a private sprig of their own when they arrive |
-| `PATCH /api/v2/household/members/{id}` | admins: `{"role": "kid"}` |
-| `POST /api/v2/kid-sprigs` | admins: `{"id": "bramble", "name": "Bramble", "role": "A friendly companion for Max.", "kids": [7], "parents": [1, 2]}` |
-| `GET /api/v2/kid-sprigs/{id}/chats?before=ID` | parents: the whole chat, newest first: `{"id", "role": "user" (the kid) or "assistant", "sprig", "kid_id", "content", "at"}` |
-| `PATCH /api/v2/kid-sprigs/{id}/access` | parents: `{"add_tools": ["mcp:fortnite/player_stats"], "add_allow": ["calendar"], "remove_tools": [], "remove_allow": []}` |
-| `PUT /api/v2/kid-sprigs/{id}/limits` | parents: time limits, replacing what's there: `{"hours": "07:00-20:00", "school_nights": "20:00", "daily_minutes": 30, "daily_messages": 0}` (empty or 0 = no limit). See [Time limits](household.md#time-limits) |
+| `POST /api/v2/household/invites` | admins: `{"name": "Ana", "role": "admin" | "member"}` returns an invite link (7 days) |
+| `PATCH /api/v2/household/members/{id}` | admins: `{"role": "member"}` (`admin` or `member`) |
 
 Errors are `{"error": "…"}` with a 4xx status. `/api/v1` (scripts and CI)
 is unchanged; see [Local API](api.md).

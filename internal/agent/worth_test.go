@@ -169,7 +169,7 @@ func TestMorningBriefWithNothingNewSendsNothing(t *testing.T) {
 	}
 	f.now = today
 
-	f.llm.reply = "Good morning! Nothing on the calendar today and nothing due, so enjoy a quiet one."
+	f.llm.reply = "Good morning! Nothing due today, so enjoy a quiet one."
 	res := f.e.RunJob(ctx, *job, 0)
 	if res.Err != nil || res.Status != "empty" || !strings.Contains(res.Held, "nothing new") {
 		t.Fatalf("an empty day's brief: %+v", res)
@@ -185,8 +185,9 @@ func TestMorningBriefWithNothingNewSendsNothing(t *testing.T) {
 		t.Fatal("the activity log doesn't say what was held back")
 	}
 
-	// Something on the calendar today: worth a brief.
-	if _, err := f.db.AddSprigEvent(ctx, store.SprigEvent{UserID: f.user.ID, Character: "pip", Kind: "reminder", Title: "Bins out", StartsAt: today.Add(3 * time.Hour)}); err != nil {
+	// Something due today: worth a brief.
+	if _, err := f.db.ApplyMemoryChanges(ctx, 0, []store.MemoryChange{{Action: "add", Memory: store.Memory{UserID: f.user.ID, Kind: "followup",
+		Content: "Put the bins out.", DueAt: today.Add(3 * time.Hour), Source: "auto"}}}); err != nil {
 		t.Fatal(err)
 	}
 	f.llm.reply = "Morning! The bins go out at 10:00."

@@ -51,6 +51,10 @@ const (
 	// TrailedHint: the plugin reports what the tool did itself, so its
 	// arguments aren't copied into the trail.
 	TrailedHint = "thicket/trailed"
+	// AutofixHint: a safe recovery (start or restart something that
+	// should be running). With the homelab.autofix setting on, it acts
+	// without asking unless a level says otherwise (agent/levels.go).
+	AutofixHint = "thicket/autofix"
 )
 
 // ReadOnly reports whether the server says this tool has no side effects.

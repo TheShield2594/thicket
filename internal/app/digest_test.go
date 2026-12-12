@@ -175,7 +175,7 @@ func TestWeeklyDigest(t *testing.T) {
 		"**Patch** · $0.10, no cap of its own", "2 job runs (1 failed)", "Needs you: approve send_email",
 		"**Hal** · $0.30 of a $7.00 week (7 × $1.00 daily cap)", "Changed: put Bins night on the calendar",
 		"**Ledger** (yours) · $0.40", "Needs you: Ledger drafted: pay the LEDGERSECRET bill", "Changed: put LEDGERSECRET on the calendar",
-		"**Bramble** (for Max) · $0.05", "replies to Max", "1 safety alert",
+		"**Bramble** (for Max) · $0.05",
 		"Total: $0.85 for these sprigs this week.", "/dashboard",
 	} {
 		if !strings.Contains(mine, want) {

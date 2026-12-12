@@ -42,9 +42,9 @@ func TestHomelabBotPrompt(t *testing.T) {
 		t.Error("job prompt: guide yes, onboarding no")
 	}
 
-	// Any other sprig keeps the family framing.
+	// A sprig without the homelab tools gets the plain framing.
 	plain := hostPrompt(owner, nil)
-	if strings.Contains(plain, "Looking after the homelab") || !strings.Contains(plain, "a sprig in Thicket") {
+	if strings.Contains(plain, "Looking after the homelab") || !strings.Contains(plain, "the assistant in this Thicket") {
 		t.Error("a sprig without the homelab tools got the homelab prompt")
 	}
 }

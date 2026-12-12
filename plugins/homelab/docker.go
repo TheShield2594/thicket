@@ -24,6 +24,8 @@ type docker struct {
 	host   dockerHost
 	base   string
 	client *http.Client
+	apiKey string // set when this host is a Portainer environment
+	via    string // "portainer" when reached through Portainer
 }
 
 func newDocker(h dockerHost) *docker {
@@ -44,6 +46,9 @@ func (d *docker) do(ctx context.Context, method, path string, out any) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
+	if d.apiKey != "" {
+		req.Header.Set("X-API-Key", d.apiKey)
+	}
 	resp, err := d.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("docker host %s: %w", d.host.Name, scrubErr(err))
@@ -52,6 +57,9 @@ func (d *docker) do(ctx context.Context, method, path string, out any) ([]byte, 
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode == http.StatusForbidden && d.via == "portainer" {
+		return nil, fmt.Errorf("portainer refused %s %s on %s (403): the API key's user needs access to this environment (and to operate containers for start/stop/restart)", method, strings.SplitN(path, "?", 2)[0], d.host.Name)
 	}
 	if resp.StatusCode == http.StatusForbidden {
 		return nil, fmt.Errorf("docker host %s refused %s %s (403): if it's a docker-socket-proxy, allow it there (CONTAINERS=1, and POST=1 for start/stop/restart)", d.host.Name, method, strings.SplitN(path, "?", 2)[0])

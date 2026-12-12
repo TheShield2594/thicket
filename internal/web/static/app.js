@@ -1,36 +1,40 @@
-// Thicket web app. No framework, no build step: it ships inside the Go
-// binary. State lives in S; render functions rebuild small regions.
+// Thicket web app: a call with Patch. No framework, no build step: it
+// ships inside the Go binary. Patch sits in the middle of the screen in a
+// dithered tile, as on a video call; the transcript, the lab, routines and
+// memory open beside it. State lives in S; render functions rebuild small
+// regions.
 'use strict';
 
 const $app = document.getElementById('app');
-const MOBILE = window.matchMedia('(max-width: 820px)');
-const MAX_PANES = 3;
+const MOBILE = window.matchMedia('(max-width: 900px)');
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
 const TYPING_MS = 90_000;
-const ROOM = 'all';
+const LAB_EVERY = 60_000;
 
 const S = {
   me: null,
-  sprigs: new Map(),   // id -> sprig
-  order: [],           // sprig ids, host first
-  latest: new Map(),   // chat -> last message
-  chats: new Map(),    // chat -> {messages, more, loaded, loading}
-  audio: new Map(),    // chat -> ids of messages a spoken reply arrived for
-  typing: new Map(),   // chat -> timestamp
+  bot: null,          // Patch: the one sprig
+  chat: '',           // its chat id
+  sprigs: new Map(),  // id -> sprig (the roster; Patch first)
+  chats: new Map(),   // chat -> {messages, more, loaded, loading}
+  audio: new Map(),   // chat -> ids of messages a spoken reply arrived for
+  typing: new Map(),  // chat -> timestamp
   routines: new Map(), // sprig id -> routines
   proactive: new Map(), // sprig id -> {daily_messages, sent_today, held}
-  detailsAt: new Map(), // sprig id -> when its routines and proactive status were last fetched
+  detailsAt: new Map(),
   status: {},
-  panes: [],           // open chat ids, left to right
-  focus: 0,
-  details: false,
-  filter: '',
   drafts: new Map(),
+  latest: new Map(),  // chat -> last message
   lastRead: load('thicket.read', {}),
   online: true,
-  session: 0,          // bumped on sign-out; stale responses are dropped
-  view: null,          // 'calendar', 'memory' or 'kid:<sprig id>' instead of chats
-  memSprig: '',        // the memory screen's sprig filter ('' = all)
-  cal: { start: null, layers: load('thicket.cal.layers', { events: true, jobs: true, outputs: true }), hide: load('thicket.cal.hide', {}) },
+  session: 0,         // bumped on sign-out; stale responses are dropped
+  panel: load('thicket.panel', 'chat'), // 'chat' | 'lab' | 'routines' | 'memory' | ''
+  mode: load('thicket.mode', 'bayer4'), // the tile's look: bayer4 | bayer8 | ascii
+  lab: null,          // the last /api/lab answer
+  labAt: 0,
+  labBusy: false,
+  speakUntil: 0,      // the mouth moves until then
+  caption: null,      // the message shown as captions
 };
 
 // ---------- small helpers ----------
@@ -38,6 +42,7 @@ const S = {
 function load(key, def) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? def; } catch { return def; }
 }
+
 function save(key, v) {
   try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ }
 }
@@ -66,6 +71,8 @@ function h(tag, attrs, ...kids) {
 }
 
 const ICONS = {
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  server: '<rect x="3" y="4" width="18" height="7"/><rect x="3" y="13" width="18" height="7"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   leaf: '<path d="M5 19c6 0 13-4 14-15-8 0-14 4-14 11v4z"/><path d="M5 19c3-4 6-6 10-8"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   send: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
@@ -90,13 +97,13 @@ const ICONS = {
   clip: '<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
-  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   shield: '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   memory: '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.7.8 2.7 2-1.1 2-2.7 2c-1.2 0-2.2-.5-2.7-1.3M12 6v2M12 16v2"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
 };
+
 function icon(name, cls) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', '0 0 24 24');
@@ -106,147 +113,6 @@ function icon(name, cls) {
   return s;
 }
 
-// ---------- mark field ----------
-// The app's one live surface: type marks on a 10x14 px grid, drawn on a
-// canvas. The field thickens and drifts faster while a sprig is working,
-// and holds still for people who ask for reduced motion.
-const MARKS = ' .·:-=+*#';
-const CELL_W = 10, CELL_H = 14;
-const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
-const fields = new Set();
-let fieldFrame = 0, fieldBusy = false;
-
-function anyWorking() {
-  for (const chat of S.typing.keys()) if (isTyping(chat)) return true;
-  return false;
-}
-
-// markField returns a canvas. shape is 'limb' (a planet's edge), 'band'
-// (thin strip, dense to the right) or 'disc'. keep marks a long-lived
-// canvas that is moved between renders rather than rebuilt.
-function markField(shape, cls, keep = false, busy = anyWorking, start = 0) {
-  const canvas = h('canvas.marks' + (cls ? '.' + cls : ''), { 'aria-hidden': 'true' });
-  const f = { canvas, shape, keep, busy, start, w: 0, h: 0, energy: busy() ? 1 : 0, t: (Math.random() * 1000) | 0, seen: false, drawn: 0 };
-  new ResizeObserver(() => { f.w = 0; drawField(f, performance.now()); }).observe(canvas);
-  fields.add(f);
-  wakeFields();
-  return canvas;
-}
-
-function hash(x, y) {
-  let n = (x * 374761393 + y * 668265263) | 0;
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-}
-function noise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-function density(f, x, y, W, H, t) {
-  const n = 0.6 * noise(x / 7 + t, y / 5 - t * 0.6) + 0.4 * noise(x / 2.3 - t * 1.7, y / 1.9 + t);
-  const e = f.energy;
-  if (f.shape === 'band') {
-    // Idle: a sparse tail at the far end. Working: the whole band fills.
-    // start keeps the band clear of text sitting on its left.
-    const from = Math.max(f.start, 0.64 * (1 - e));
-    const ramp = Math.max(0, (x / W - from) / (1 - from));
-    return ramp * (0.2 + 0.8 * n) * (0.35 + 1.15 * e);
-  }
-  // Distance from a large circle whose edge sweeps through the field.
-  const px = x * CELL_W, py = y * CELL_H, pw = W * CELL_W, ph = H * CELL_H;
-  const disc = f.shape === 'disc';
-  const wide = !disc && pw > ph * 1.4;
-  // Tall fields get a limb down the left; wide ones an arc across the top.
-  const R = disc ? Math.min(pw, ph) * 0.4 : wide ? ph * 2.05 : Math.max(ph * 0.56, pw * 1.1);
-  const cx = disc ? pw * 0.5 : wide ? pw * 0.72 : pw * 0.16 + R;
-  const cy = disc ? ph * 0.5 : wide ? ph * 2.4 : ph * 0.5;
-  const r = Math.hypot(px - cx, py - cy) / R;
-  const rim = Math.exp(-(((r - 1) / (disc ? 0.07 : wide ? 0.05 : 0.045)) ** 2));
-  // Inside the body: a dense, even dither. Outside: bright drifting mass
-  // close to the edge, thinning out with distance.
-  const inside = r < 1 ? 0.12 + 0.62 * n * (0.45 + 0.55 * r) : 0;
-  const out = r - 1;
-  const mass = r >= 1 && !disc ? Math.max(0, 0.35 + n * 1.1 - out * (wide ? 1.1 : 1.5)) : 0;
-  return (inside + mass) * (0.85 + 0.5 * e) + rim;
-}
-
-function drawField(f, now) {
-  const c = f.canvas;
-  if (!c.isConnected) return;
-  const rect = c.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  if (!f.w || f.cw !== rect.width || f.ch !== rect.height) {
-    f.cw = rect.width; f.ch = rect.height;
-    c.width = Math.round(rect.width * dpr); c.height = Math.round(rect.height * dpr);
-    f.w = Math.ceil(rect.width / CELL_W); f.h = Math.ceil(rect.height / CELL_H);
-  }
-  const g = c.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, rect.width, rect.height);
-  g.fillStyle = getComputedStyle(c).color;
-  g.font = '500 11px "Azeret Mono", ui-monospace, monospace';
-  g.textBaseline = 'top';
-  const t = f.t / 1000;
-  const top = MARKS.length - 1;
-  for (let y = 0; y < f.h; y++) {
-    for (let x = 0; x < f.w; x++) {
-      const d = Math.min(1, density(f, x, y, f.w, f.h, t));
-      const k = Math.round(d * top);
-      if (k <= 0) continue;
-      g.globalAlpha = 0.45 + 0.55 * d;
-      g.fillText(MARKS[k], x * CELL_W + 2, y * CELL_H + 1);
-    }
-  }
-  g.globalAlpha = 1;
-  f.drawn = now;
-}
-
-function wakeFields() {
-  if (!fieldFrame) fieldFrame = requestAnimationFrame(tickFields);
-}
-
-function tickFields(now) {
-  fieldFrame = 0;
-  const working = anyWorking();
-  if (working !== fieldBusy) {
-    fieldBusy = working;
-    document.querySelectorAll('[data-work-state]').forEach((el) => {
-      el.textContent = working ? 'working' : 'watching';
-      el.classList.toggle('on', working);
-    });
-  }
-  let live = 0;
-  for (const f of fields) {
-    if (!f.canvas.isConnected) {
-      // A canvas that was shown once and has left the page for good goes;
-      // kept ones (sidebar, home) come back on the next render.
-      if (f.seen && !f.keep) fields.delete(f);
-      continue;
-    }
-    f.seen = true;
-    live++;
-    const target = f.busy() ? 1 : 0;
-    if (REDUCED.matches) {
-      if (f.energy !== target || !f.drawn) { f.energy = target; drawField(f, now); }
-      continue;
-    }
-    f.energy += (target - f.energy) * 0.08;
-    const fps = 4 + 8 * f.energy;
-    if (now - f.drawn < 1000 / fps) continue;
-    f.t += (now - (f.drawn || now)) * (0.06 + 0.5 * f.energy);
-    drawField(f, now);
-  }
-  if (live && !document.hidden) wakeFields();
-}
-
-document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeFields(); });
-REDUCED.addEventListener?.('change', () => { fields.forEach((f) => { f.drawn = 0; }); wakeFields(); });
-document.fonts?.load('500 11px "Azeret Mono"').then(() => fields.forEach((f) => { f.drawn = 0; })).catch(() => {});
 
 async function api(path, opts = {}) {
   const init = { method: opts.method || 'GET', credentials: 'same-origin', headers: { 'X-Thicket': '1' } };
@@ -269,50 +135,29 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const chatOf = (sprig) => `${S.me.user.id}.${sprig}`;
-const sprigOf = (chat) => chat.slice(chat.indexOf('.') + 1);
-const isRoom = (chat) => sprigOf(chat) === ROOM;
-
-function initials(name) { return (name || '?').trim().charAt(0).toUpperCase(); }
-
-function orb(sprig, size, opts = {}) {
-  const el = h('span.orb', { style: { '--c': sprig?.color || '#7c8cff', '--s': size + 'px' }, 'aria-hidden': 'true' });
-  if (sprig?.avatar) {
-    const img = h('img', { src: sprig.avatar, alt: '', loading: 'lazy' });
-    img.onerror = () => { img.remove(); el.textContent = initials(sprig.name); };
-    el.append(img);
-  } else {
-    el.textContent = initials(sprig?.name);
-  }
-  if (opts.dot) el.append(h('span.dot'));
-  return el;
+function relTime(at) {
+  const s = (Date.now() - new Date(at)) / 1000;
+  if (s < 90) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
 }
 
-function cluster() {
-  return h('span.orb-cluster', { 'aria-hidden': 'true' }, S.order.slice(0, 3).map((id) => orb(S.sprigs.get(id), 24)));
-}
-
-function relTime(iso) {
-  const d = new Date(iso);
-  const s = (Date.now() - d) / 1000;
-  if (s < 45) return 'now';
-  if (s < 3600) return Math.round(s / 60) + 'm';
-  if (s < 86400 && d.getDate() === new Date().getDate()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  if (s < 6 * 86400) return d.toLocaleDateString([], { weekday: 'short' });
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
 function clock(iso) { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+
 function dayLabel(d) {
   const today = new Date(); const y = new Date(Date.now() - 86400000);
   if (d.toDateString() === today.toDateString()) return 'Today';
   if (d.toDateString() === y.toDateString()) return 'Yesterday';
   return d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
 }
+
 function plain(md) {
   return md.replace(/```[\s\S]*?```/g, '[code]').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 let toastTimer;
+
 function toast(text) {
   document.querySelector('.toast')?.remove();
   const t = h('div.toast', { role: 'status' }, text);
@@ -321,9 +166,8 @@ function toast(text) {
   toastTimer = setTimeout(() => t.remove(), 3500);
 }
 
-// ---------- markdown (a safe subset) ----------
-
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ESC[c]);
 
 // emphasis applies the markup that never makes attributes.
@@ -381,25 +225,11 @@ function md(src) {
 
 // ---------- boot & sign-in ----------
 
-async function boot() {
-  if (location.pathname === '/login') return showLogin();
-  if (location.pathname === '/invite') return showInvite();
-  try {
-    await refreshMe();
-  } catch (e) {
-    if (e.status === 401) return showSignedOut();
-    return showGate('Thicket isn’t answering', 'Couldn’t reach the server (' + e.message + '). It may be restarting.', h('button.btn', { onclick: () => location.reload() }, 'Try again'));
-  }
-  restoreLayout();
-  renderShell();
-  connect();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-}
-
 function showGate(title, text, ...rest) {
   $app.className = '';
-  $app.replaceChildren(h('div.gate', {}, h('div.gate-card', {},
-    markField('limb', 'gate-field'), h('h1', {}, title), text && h('p', {}, text), ...rest)));
+  $app.replaceChildren(h('div.gate', {}, tileCanvas(),
+    h('div.gate-card', {}, h('div.gate-mark', {}, 'thicket'), h('h1', {}, title), text && h('p', {}, text), ...rest)));
+  sizeTile(); wakeTile();
 }
 
 function showLogin() {
@@ -546,7 +376,7 @@ async function fillAccount(box) {
     },
   }, fields, btn);
   const me = S.me.user;
-  const [nameL, nameI] = field('Name (what sprigs call you)', { autocomplete: 'name', maxlength: 60, value: me.name || '' });
+  const [nameL, nameI] = field('Name (what Patch calls you)', { autocomplete: 'name', maxlength: 60, value: me.name || '' });
   const [tzL, tzI] = field('Timezone', { placeholder: 'America/New_York', autocapitalize: 'none', spellcheck: 'false', value: me.timezone || '', list: 'tz-list' });
   let zones = [];
   try { zones = Intl.supportedValuesOf('timeZone'); } catch { /* an older browser: type it */ }
@@ -559,7 +389,7 @@ async function fillAccount(box) {
       pBtn.disabled = true; pErr.textContent = '';
       try {
         await api('/api/account/profile', { method: 'POST', body: { name: nameI.value.trim(), timezone: tzI.value.trim() } });
-        await refreshMe(); renderSidebar();
+        await refreshMe(); renderChrome();
         toast('Saved.');
       } catch (e) { pErr.textContent = e.message; }
       pBtn.disabled = false;
@@ -570,7 +400,7 @@ async function fillAccount(box) {
   // The weekly digest (adults): how they want it. The day and time are
   // household settings.
   let digest = null;
-  if (me.role !== 'kid') {
+  {
     try {
       const d = await api('/api/digest');
       const labels = { always: 'Every week (one line in a quiet week)', skip_empty: 'Only weeks with something in it', off: 'Off' };
@@ -581,21 +411,9 @@ async function fillAccount(box) {
           catch (e) { toast('Couldn’t save it: ' + e.message); sel.value = d.mode; }
         },
       }, d.modes.map((m) => h('option', { value: m, selected: m === d.mode }, labels[m] || m)));
-      const when = !d.day || d.day === 'off' ? 'The household has the digest switched off.'
-        : `It comes ${d.day[0].toUpperCase() + d.day.slice(1)}s at ${d.time}, your time: what each sprig did, what needs you, what it cost.`;
+      const when = !d.day || d.day === 'off' ? 'The weekly digest is switched off.'
+        : `It comes ${d.day[0].toUpperCase() + d.day.slice(1)}s at ${d.time}, your time: what Patch did, what needs you, what it cost.`;
       digest = [h('h3', {}, 'Weekly digest'), h('label.field-label', {}, h('span', {}, 'Send it'), sel), h('p.muted', {}, when)];
-      if ((S.me.parent_of || []).length || (d.kids_modes && d.kids !== 'weekly')) {
-        const kidLabels = { daily: 'Every day', weekly: 'In the weekly digest', off: 'Off' };
-        const ksel = h('select.field', {
-          'aria-label': 'Report on your kids’ sprigs',
-          onchange: async () => {
-            try { await api('/api/digest', { method: 'PUT', body: { kids: ksel.value } }); d.kids = ksel.value; toast('Saved.'); }
-            catch (e) { toast('Couldn’t save it: ' + e.message); ksel.value = d.kids; }
-          },
-        }, (d.kids_modes || []).map((m) => h('option', { value: m, selected: m === d.kids }, kidLabels[m] || m)));
-        digest.push(h('label.field-label', {}, h('span', {}, 'Report on your kids’ sprigs'), ksel),
-          h('p.muted', {}, 'Time spent, topics in a sentence or two, anything flagged, and what it cost.'));
-      }
     } catch { /* not available: leave it out */ }
   }
   const rows = acct.sessions.map((s) => h('li.session', {},
@@ -619,74 +437,642 @@ async function fillAccount(box) {
     h('ul.sessions', {}, rows)].filter(Boolean));
 }
 
-function relTime(at) {
-  const s = (Date.now() - new Date(at)) / 1000;
-  if (s < 90) return 'just now';
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} d ago`;
-}
+// ---------- the tile: Patch, dithered ----------
+// One canvas, drawn as a field of values from 0 (ground) to 1 (ink):
+// smoke drifting around a lit sphere with two eyes, which is Patch. The
+// field is ordered-dithered through a Bayer matrix at a 4 px pixel (or
+// 3 px for 8x8), or set as ASCII type. Smoke thickens and speeds up
+// while Patch works, the mouth moves while it speaks, and the eyes
+// narrow when the lab has a critical issue. It holds still for people
+// who ask for reduced motion.
 
-async function refreshMe() {
-  const session = S.session;
-  const me = await api('/api/me');
-  if (session !== S.session) throw new Error('signed out');
-  S.me = me;
-  S.status = me.status || {};
-  S.sprigs = new Map(me.sprigs.map((s) => [s.id, s]));
-  S.order = me.sprigs.map((s) => s.id);
-  S.latest = new Map(me.latest.map((m) => [m.chat, m]));
-  // Drop panes whose sprig has gone.
-  S.panes = S.panes.filter((c) => isRoom(c) || S.sprigs.has(sprigOf(c)));
-}
-
-function restoreLayout() {
-  const saved = load('thicket.layout', null);
-  const path = location.pathname.match(/^\/c\/([\w-]+)$/);
-  if (path && (path[1] === ROOM || S.sprigs.has(path[1]))) {
-    S.panes = [chatOf(path[1])];
-  } else if (saved?.user === S.me.user.id) {
-    S.panes = (saved.panes || []).filter((c) => c.startsWith(S.me.user.id + '.') && (isRoom(c) || S.sprigs.has(sprigOf(c))));
-    S.details = !!saved.details && !MOBILE.matches;
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const BAYER8 = (() => {
+  const m = [];
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    let v = 0, xc = x ^ y, yc = y;
+    for (let bit = 0; bit < 3; bit++) v = (v << 2) | (((xc >> (2 - bit)) & 1) << 1) | ((yc >> (2 - bit)) & 1);
+    m.push((v + 0.5) / 64);
   }
-  if (MOBILE.matches) S.panes = S.panes.slice(0, 1);
-  S.focus = Math.min(S.focus, Math.max(0, S.panes.length - 1));
+  return m;
+})();
+const MODES = {
+  bayer4: { label: 'bayer 4x4', px: 4, matrix: BAYER4, n: 4 },
+  bayer8: { label: 'bayer 8x8', px: 3, matrix: BAYER8, n: 8 },
+  ascii: { label: 'ascii', cw: 7, ch: 12 },
+};
+const RAMP = ' .:-=+*#%@';
+
+function hash2(x, y) {
+  let n = (x * 374761393 + y * 668265263) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, y) {
+  return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 17, y * 2.1 + 9) * 0.3 + vnoise(x * 4.3 + 41, y * 4.3 + 3) * 0.15;
 }
 
-function persistLayout() {
-  save('thicket.layout', { user: S.me.user.id, panes: S.panes, details: S.details });
-  const chat = S.panes[S.focus];
-  const url = chat ? '/c/' + sprigOf(chat) : '/';
-  if (location.pathname !== url) history.replaceState(null, '', url);
+const tile = { canvas: null, ctx: null, img: null, cols: 0, rows: 0, coarse: null, cw: 0, chh: 0, w: 0, h: 0, frame: 0, last: 0, blinkAt: 0, ro: null };
+
+function tileCanvas() {
+  if (tile.canvas) return tile.canvas;
+  tile.canvas = h('canvas.tile-canvas', { 'aria-hidden': 'true' });
+  tile.ctx = tile.canvas.getContext('2d');
+  tile.ro = new ResizeObserver(() => { sizeTile(); drawTile(performance.now(), true); });
+  tile.ro.observe(tile.canvas);
+  return tile.canvas;
 }
 
-// ---------- live events ----------
-
-let es, wasDown = false, downTimer;
-function connect() {
-  es?.close();
-  es = new EventSource('/api/events');
-  es.onopen = () => {
-    clearTimeout(downTimer);
-    if (wasDown) { wasDown = false; S.online = true; resync(); }
-  };
-  es.onerror = () => {
-    wasDown = true;
-    clearTimeout(downTimer);
-    downTimer = setTimeout(async () => {
-      S.online = false; renderSidebar();
-      try { await api('/api/me'); } catch (e) { if (e.status === 401) endSession(); }
-    }, 4000);
-  };
-  es.onmessage = (e) => {
-    let ev; try { ev = JSON.parse(e.data); } catch { return; }
-    if (ev.type === 'message') onMessage(ev.chat, ev.message);
-    else if (ev.type === 'typing') onTyping(ev.chat);
-    else if (ev.type === 'deleted') onDeleted(ev.chat, ev.id);
-    else if (ev.type === 'sprigs') onRoster();
-    else if (ev.type === 'audio') onAudio(ev.chat, ev.id);
-  };
+function sizeTile() {
+  const r = tile.canvas.getBoundingClientRect();
+  tile.w = Math.max(1, Math.round(r.width));
+  tile.h = Math.max(1, Math.round(r.height));
+  const m = MODES[S.mode] || MODES.bayer4;
+  if (m.cw) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    tile.canvas.width = Math.round(tile.w * dpr);
+    tile.canvas.height = Math.round(tile.h * dpr);
+    tile.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tile.cols = Math.ceil(tile.w / m.cw);
+    tile.rows = Math.ceil(tile.h / m.ch);
+    tile.canvas.classList.remove('pixelated');
+  } else {
+    tile.cols = Math.ceil(tile.w / m.px);
+    tile.rows = Math.ceil(tile.h / m.px);
+    tile.canvas.width = tile.cols;
+    tile.canvas.height = tile.rows;
+    tile.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    tile.img = tile.ctx.createImageData(tile.cols, tile.rows);
+    tile.canvas.classList.add('pixelated');
+  }
+  // The smoke is computed on a coarser grid and interpolated.
+  tile.cw = Math.ceil(tile.cols / 2) + 2;
+  tile.chh = Math.ceil(tile.rows / 2) + 2;
+  tile.coarse = new Float32Array(tile.cw * tile.chh);
 }
+
+// botState says what Patch is doing: speaking, thinking or watching.
+function botState() {
+  if (!S.chat) return 'watching';
+  if (Date.now() < S.speakUntil) return 'speaking';
+  if (isTyping(S.chat)) return 'thinking';
+  return 'watching';
+}
+function labCritical() {
+  return (S.lab?.overview?.issues || []).some((i) => i.severity === 'critical');
+}
+
+function inkColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const parse = (v) => {
+    const m = v.trim().match(/^#([0-9a-f]{6})$/i);
+    if (!m) return [255, 255, 255];
+    const n = parseInt(m[1], 16);
+    return [n >> 16, (n >> 8) & 255, n & 255];
+  };
+  return { ink: parse(cs.getPropertyValue('--tile-ink') || '#ffffff'), ground: parse(cs.getPropertyValue('--tile-ground') || '#000000') };
+}
+let colors = null;
+
+function drawTile(now, force) {
+  if (!tile.canvas || !tile.canvas.isConnected || !tile.w) return;
+  const still = REDUCED.matches;
+  const t = still ? 12 : now / 1000;
+  const state = botState();
+  const busy = state === 'thinking';
+  colors ||= inkColors();
+  const { cols, rows, cw, chh, coarse } = tile;
+  const aspect = tile.w / tile.h;
+
+  // Smoke on the coarse grid: a domain-warped plume rising from the
+  // right, thicker while Patch works.
+  const speed = busy ? 0.22 : 0.07;
+  const gain = busy ? 1.18 : 1;
+  for (let y = 0; y < chh; y++) {
+    const ny = (y * 2) / rows;
+    for (let x = 0; x < cw; x++) {
+      const nx = (x * 2) / cols;
+      const u = nx * aspect * 2.2, v = ny * 2.2;
+      const wx = fbm(u * 0.8 + t * speed, v * 0.8 - t * speed * 0.6);
+      const wy = fbm(u * 0.8 - 5.2, v * 0.8 + t * speed * 0.4 + 1.3);
+      const s = fbm(u + wx * 2.4 - t * speed * 0.5, v + wy * 2.4 + t * speed);
+      // Wisps: thin warped contour lines of the noise, where it crosses
+      // its middle, thinned out by a slower density field and brightest in
+      // a band that leans across the tile. Most of the ground stays empty.
+      const edge = Math.max(0, 1 - Math.abs(s - 0.5) * 5.5);
+      const dens = Math.min(1, Math.max(0, (fbm(u * 0.45 + 3.1 - t * speed * 0.3, v * 0.45 + 7.7) - 0.38) * 3.2));
+      const band = Math.exp(-(((nx - 0.45) - (1 - ny) * 0.5) ** 2) / 0.07);
+      const fade = Math.min(1, Math.max(0, nx - 0.1) * 2.6); // keep the left edge (the name) clear
+      const sm = edge * edge * dens * (0.3 + band * 0.8) + dens * band * 0.2;
+      coarse[y * cw + x] = Math.min(1, sm * fade * gain);
+    }
+  }
+
+  // Patch: a sphere lit from the upper left, two eyes, a mouth.
+  const minDim = Math.min(cols, rows * (MODES[S.mode]?.cw ? MODES.ascii.ch / MODES.ascii.cw : 1));
+  const cx = cols * (MOBILE.matches ? 0.6 : 0.54);
+  const cy = rows * (rows > cols * 1.2 ? 0.42 : 0.47) + Math.sin(t * 0.9) * rows * (still ? 0 : 0.008);
+  const yScale = MODES[S.mode]?.cw ? MODES.ascii.ch / MODES.ascii.cw : 1; // ASCII cells are tall
+  const R = minDim * (MOBILE.matches ? 0.3 : 0.26);
+  const L = [-0.52, -0.62, 0.59];
+  // Blink every few seconds; look around a little.
+  if (!tile.blinkAt || now > tile.blinkAt + 180) tile.blinkAt = now + 2600 + hash2(Math.floor(now), 7) * 3800;
+  const blinking = !still && now > tile.blinkAt && now < tile.blinkAt + 160;
+  const lookX = still ? 0 : Math.sin(t * 0.37) * 0.06, lookY = still ? 0 : Math.sin(t * 0.23) * 0.03;
+  const crit = labCritical();
+  const eyeH = blinking ? 0.012 : crit ? 0.045 : busy ? 0.07 : 0.085;
+  const speaking = state === 'speaking';
+  const mouth = speaking && !still ? 0.02 + Math.abs(Math.sin(t * 11)) * 0.05 * (0.6 + 0.4 * Math.sin(t * 3.1)) : 0.014;
+
+  const value = (x, y) => {
+    // Bilinear smoke.
+    const fx = x / 2, fy = y / 2;
+    const x0 = fx | 0, y0 = fy | 0, ax = fx - x0, ay = fy - y0;
+    const i = y0 * cw + x0;
+    const sm = (coarse[i] * (1 - ax) + coarse[i + 1] * ax) * (1 - ay) + (coarse[i + cw] * (1 - ax) + coarse[i + cw + 1] * ax) * ay;
+    const dx = (x - cx) / R, dy = ((y - cy) * yScale) / R;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= 1) {
+      // A soft glow just outside the sphere, under the smoke.
+      const glow = d2 < 1.35 ? (1.35 - d2) * 0.12 : 0;
+      return Math.max(sm, glow);
+    }
+    const nz = Math.sqrt(1 - d2);
+    let lit = Math.max(0, dx * L[0] + dy * L[1] + nz * L[2]);
+    lit = 0.2 + Math.pow(lit, 1.4) * 0.72 + Math.pow(lit, 30) * 0.45 + Math.pow(1 - nz, 3) * 0.3; // ambient, falloff, highlight, rim
+    // Eyes: dark ellipses, slightly toward the light.
+    for (const ex of [-0.34, 0.34]) {
+      const ux = (dx - ex - lookX) / 0.12, uy = (dy + 0.12 - lookY) / eyeH;
+      if (ux * ux + uy * uy < 1) return 0.02;
+    }
+    // The mouth.
+    const mx = (dx - lookX * 0.6) / 0.24, my = (dy - 0.32 - lookY * 0.5) / mouth;
+    if (mx * mx + my * my < 1) return 0.02;
+    // Smoke drifts in front of the sphere's shadowed side.
+    return Math.min(1, lit + sm * 0.25 * (1 - lit));
+  };
+
+  const m = MODES[S.mode] || MODES.bayer4;
+  if (m.cw) {
+    const ctx = tile.ctx;
+    ctx.fillStyle = `rgb(${colors.ground.join(',')})`;
+    ctx.fillRect(0, 0, tile.w, tile.h);
+    ctx.fillStyle = `rgb(${colors.ink.join(',')})`;
+    ctx.font = '500 11px "Azeret Mono", ui-monospace, monospace';
+    ctx.textBaseline = 'top';
+    const top = RAMP.length - 1;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const v = value(x, y);
+        // Dither between neighbouring glyphs so gradients don't band.
+        const k = Math.min(top, Math.floor(v * top + BAYER4[(y & 3) * 4 + (x & 3)]));
+        if (k > 0) ctx.fillText(RAMP[k], x * m.cw, y * m.ch);
+      }
+    }
+  } else {
+    const data = tile.img.data;
+    const [ir, ig, ib] = colors.ink, [gr, gg, gb] = colors.ground;
+    const mat = m.matrix, n = m.n, mask = n - 1;
+    for (let y = 0; y < rows; y++) {
+      const rowOff = (y & mask) * n;
+      for (let x = 0; x < cols; x++) {
+        const on = value(x, y) > mat[rowOff + (x & mask)];
+        const p = (y * cols + x) * 4;
+        data[p] = on ? ir : gr; data[p + 1] = on ? ig : gg; data[p + 2] = on ? ib : gb; data[p + 3] = 255;
+      }
+    }
+    tile.ctx.putImageData(tile.img, 0, 0);
+  }
+  tile.frame = now;
+}
+
+// The loop runs while the tile is on screen, at about 15 frames a second
+// (faster while Patch speaks), and not at all for reduced motion.
+let tileTimer = 0;
+function tileLoop(now) {
+  tileTimer = 0;
+  if (!tile.canvas?.isConnected || document.hidden) return;
+  const fps = botState() === 'speaking' ? 24 : 15;
+  if (now - tile.last >= 1000 / fps) { tile.last = now; drawTile(now); }
+  if (!REDUCED.matches) tileTimer = requestAnimationFrame(tileLoop);
+}
+function wakeTile() {
+  if (REDUCED.matches) { drawTile(performance.now(), true); return; }
+  if (!tileTimer) tileTimer = requestAnimationFrame(tileLoop);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeTile(); });
+REDUCED.addEventListener?.('change', wakeTile);
+
+function setMode(mode) {
+  S.mode = mode;
+  save('thicket.mode', mode);
+  if (tile.canvas) { sizeTile(); drawTile(performance.now(), true); }
+  renderStageChrome();
+}
+function cycleMode() {
+  const order = Object.keys(MODES);
+  setMode(order[(order.indexOf(S.mode) + 1) % order.length]);
+}
+
+// ---------- the call ----------
+
+let $stage, $panel, $bar;
+
+function renderShell() {
+  if (!$stage || !$app.contains($stage)) {
+    $app.className = '';
+    $stage = h('section.stage', { 'aria-label': `${S.bot?.name || 'Patch'}` });
+    $panel = h('aside.panel', { 'aria-label': 'Side panel' });
+    $bar = h('nav.bar', { 'aria-label': 'Call controls' });
+    $app.replaceChildren(h('div.call', {}, h('div.call-main', {}, $stage, $bar), $panel));
+    $stage.append(tileCanvas(), h('div.stage-chrome'));
+    sizeTile();
+  }
+  $app.firstChild.classList.toggle('with-panel', !!S.panel);
+  renderStageChrome();
+  renderBar();
+  renderPanel();
+  wakeTile();
+}
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+// renderStageChrome draws what sits on the tile: counters, the name set
+// vertically, the state pill, captions and the metadata table.
+function renderStageChrome() {
+  const chrome = $stage?.querySelector('.stage-chrome');
+  if (!chrome) return;
+  const bot = S.bot;
+  const name = bot?.name || 'Patch';
+  const state = botState();
+  const ov = S.lab?.overview;
+  const issues = ov?.issues || [];
+  const crit = issues.filter((i) => i.severity === 'critical').length;
+  const watched = labCount(ov);
+  const cap = captionText();
+  const row = (k, v, cls) => h('div.meta-row', {}, h('dt', {}, k), h('dd' + (cls ? '.' + cls : ''), {}, v));
+  chrome.replaceChildren(
+    h('div.stage-top', {},
+      h('button.counter', { type: 'button', title: 'Open the lab', onclick: () => setPanel('lab') },
+        h('span.num', {}, pad2(issues.length)), h('span.of', {}, '/' + pad2(watched)),
+        h('span.sr', {}, ` ${issues.length} issues across ${watched} watched things`)),
+      h('button.pill', { type: 'button', title: 'Change how Patch is drawn', 'aria-label': `Rendering: ${MODES[S.mode].label}. Change it`, onclick: cycleMode }, MODES[S.mode].label)),
+    h('h1.vname', {}, name),
+    h('div.stage-state', {},
+      h('span.state' + '.' + state, { role: 'status' }, h('i', { 'aria-hidden': 'true' }), state === 'thinking' ? 'working' : state),
+      !S.online && h('span.state.down', {}, 'reconnecting')),
+    h('div.stage-bottom', {},
+      cap && h('div.caption', { 'aria-live': 'polite' },
+        h('span.cap-who', {}, cap.who), h('p', {}, cap.text),
+        cap.more && h('button.linkish', { type: 'button', onclick: () => setPanel('chat') }, 'Read it all')),
+      approvalCard(),
+      h('dl.meta', {},
+        h('div.meta-head', {}, '--bot-' + name.toLowerCase().replace(/\W+/g, '-')),
+        row('state', state === 'thinking' ? 'working' : state),
+        row('lab', !S.lab ? '…' : !S.lab.connected ? 'not connected' : S.lab.error ? 'unreachable' : issues.length ? `${issues.length} issue${issues.length === 1 ? '' : 's'}${crit ? `, ${crit} critical` : ''}` : 'all clear', crit ? 'crit' : ''),
+        row('autofix', S.status.autofix ? 'on' : 'asks first'),
+        row('memory', `${bot?.memories || 0} items`))));
+}
+
+// labCount is how many things the lab overview covers: containers,
+// guests, pools and apps.
+function labCount(ov) {
+  if (!ov) return 0;
+  let n = 0;
+  for (const d of ov.docker || []) n += d.containers || 0;
+  const g = ov.proxmox?.guests;
+  if (g) n += Object.values(g).reduce((a, b) => a + b, 0);
+  n += (ov.truenas?.pools || []).length;
+  if (ov.truenas?.apps) n += Object.values(ov.truenas.apps).reduce((a, b) => a + b, 0);
+  return n;
+}
+
+function captionText() {
+  if (!S.chat) return null;
+  if (isTyping(S.chat)) return { who: (S.bot?.name || 'Patch').toLowerCase(), text: 'looking into it…' };
+  const c = S.chats.get(S.chat);
+  const last = c?.messages.slice().reverse().find((m) => m.role === 'assistant');
+  if (!last) return { who: (S.bot?.name || 'Patch').toLowerCase(), text: `I’m watching the lab. Ask me anything, or tell me what to keep an eye on.` };
+  const text = plain(last.content).replace(/Reply approve or deny\.?/i, '').trim();
+  const max = MOBILE.matches ? 140 : 260;
+  return { who: (S.bot?.name || 'Patch').toLowerCase() + ' · ' + clock(last.at), text: text.length > max ? text.slice(0, max).replace(/\s+\S*$/, '') + '…' : text, more: text.length > max };
+}
+
+// Approvals: Thicket asks with "Reply **approve** or **deny**"; offer the
+// two answers as buttons on the stage.
+function pendingApproval() {
+  const c = S.chats.get(S.chat);
+  const last = c?.messages[c.messages.length - 1];
+  return last && last.role === 'assistant' && /Reply \*\*approve\*\* or \*\*deny\*\*/.test(last.content) ? last : null;
+}
+function approvalCard() {
+  if (!pendingApproval()) return null;
+  return h('div.approve', { role: 'group', 'aria-label': 'Approval' },
+    h('span.cap-who', {}, 'needs your ok'),
+    h('div.approve-btns', {},
+      h('button.btn', { type: 'button', onclick: () => send(S.chat, 'approve') }, icon('check'), 'Approve'),
+      h('button.btn.secondary', { type: 'button', onclick: () => send(S.chat, 'deny') }, icon('x'), 'Deny')));
+}
+
+// When Patch's message arrives, its mouth moves for about as long as it
+// would take to say a sentence or two of it.
+function speak(m) {
+  const n = plain(m.content).length;
+  S.speakUntil = Date.now() + Math.min(9000, 1400 + n * 30);
+  wakeTile();
+  setTimeout(renderStageChrome, Math.min(9000, 1400 + n * 30) + 50);
+}
+
+// ---------- the control bar ----------
+
+function ctl(ic, label, on, onclick, extra = {}) {
+  return h('button.ctl' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': on == null ? null : on ? 'true' : 'false', title: label, onclick, ...extra },
+    icon(ic), h('span', {}, label));
+}
+
+function renderBar() {
+  if (!$bar) return;
+  // The composer is built once, so typing, a recording or picked files
+  // survive messages arriving.
+  if (!$bar.querySelector('.composer')) $bar.replaceChildren(composer(S.chat), h('div.ctl-group'));
+  const issues = S.lab?.overview?.issues?.length || 0;
+  $bar.querySelector('.ctl-group').replaceChildren(
+    ctl('chat', 'Chat', S.panel === 'chat', () => setPanel('chat'), { 'data-count': unread(S.chat) && S.panel !== 'chat' ? '•' : null }),
+    ctl('server', 'Lab', S.panel === 'lab', () => setPanel('lab'), { 'data-count': issues ? String(issues) : null }),
+    ctl('clock', 'Routines', S.panel === 'routines', () => setPanel('routines')),
+    ctl('memory', 'Memory', S.panel === 'memory', () => setPanel('memory')),
+    ctl('sliders', 'Settings', null, () => openSettings()));
+}
+
+function setPanel(p) {
+  S.panel = S.panel === p ? '' : p;
+  save('thicket.panel', S.panel);
+  if (S.panel === 'chat') markRead(S.chat);
+  if (S.panel === 'lab' && Date.now() - S.labAt > 15_000) loadLab();
+  renderShell();
+  // The tile changed size; it redraws from its resize observer.
+}
+
+// ---------- the side panel ----------
+
+function renderPanel() {
+  if (!$panel) return;
+  if (!S.panel) { $panel.replaceChildren(); $panel.hidden = true; return; }
+  $panel.hidden = false;
+  const titles = { chat: 'Transcript', lab: 'Lab', routines: 'Routines', memory: 'Memory' };
+  const head = h('header.panel-head', {},
+    h('h2', {}, titles[S.panel]),
+    S.panel === 'lab' && h('button.linkish.quiet', { type: 'button', onclick: () => loadLab(true) }, S.labBusy ? 'Checking…' : 'Check now'),
+    h('button.icon-btn', { type: 'button', 'aria-label': 'Close panel', onclick: () => setPanel(S.panel) }, icon('x')));
+  let body;
+  if (S.panel === 'chat') body = h('div.feed', {}, h('div.feed-inner'));
+  else if (S.panel === 'lab') body = h('div.panel-scroll', {}, labView());
+  else if (S.panel === 'routines') body = h('div.panel-scroll', {}, routinesView());
+  else body = h('div.panel-scroll', {}, memoryPanel({ sprig: S.bot?.id }));
+  $panel.replaceChildren(head, body);
+  if (S.panel === 'chat') renderFeed(S.chat, null, true);
+}
+
+// ---------- transcript ----------
+
+function renderFeed(chat, animateId, forceBottom) {
+  renderStageChrome();
+  renderBar();
+  if (S.panel !== 'chat' || chat !== S.chat) return;
+  const feed = $panel?.querySelector('.feed');
+  if (!feed) return;
+  const inner = feed.querySelector('.feed-inner');
+  const c = S.chats.get(chat);
+  const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120;
+  const kids = [];
+  if (c?.error && !c.loaded) {
+    // No automatic retry: a persistent failure must not loop.
+    inner.replaceChildren(h('div.hello', { role: 'alert' },
+      h('h3', {}, 'Couldn’t load the chat'), h('p', {}, c.error),
+      h('button.chip', { onclick: () => { c.error = ''; renderFeed(chat); } }, 'Try again')));
+    return;
+  }
+  if (!c || !c.loaded) {
+    if (!c?.loading) loadChat(chat).then(() => renderFeed(chat, null, true));
+    inner.replaceChildren(h('p.d-empty', {}, 'Loading…'));
+    return;
+  }
+  if (c.more) {
+    kids.push(h('button.load-more', {
+      onclick: async () => {
+        const before = feed.scrollHeight;
+        await loadChat(chat, { older: true });
+        renderFeed(chat);
+        feed.scrollTop = feed.scrollHeight - before;
+      },
+    }, 'Load earlier messages'));
+  }
+  if (c.messages.length === 0) {
+    kids.push(h('div.hello', {},
+      h('p', {}, `Nothing said yet. ${S.bot?.name || 'Patch'} is listening.`),
+      h('div.chips', {}, suggestions().map((t) => h('button.chip', { onclick: () => send(chat, t) }, t)))));
+  }
+  let lastDay = '';
+  for (const m of c.messages) {
+    const d = new Date(m.at);
+    if (d.toDateString() !== lastDay) { kids.push(h('div.day', {}, dayLabel(d))); lastDay = d.toDateString(); }
+    kids.push(messageEl(m, m.id === animateId));
+  }
+  if (isTyping(chat)) kids.push(h('div.typing-row', { 'aria-label': 'working' }, h('span.who', {}, (S.bot?.name || 'patch').toLowerCase()), h('div.dots', {}, h('i'), h('i'), h('i'))));
+  inner.replaceChildren(...kids);
+  if (nearBottom || forceBottom) feed.scrollTop = feed.scrollHeight;
+}
+
+function suggestions() {
+  return ['How’s the lab looking?', 'What would you improve first?', 'Watch for problems and fix what you can', 'What do you remember about my setup?'];
+}
+
+function messageEl(m, animate) {
+  const actions = !m.pending && !m.failed && m.id > 0 && h('span.msg-actions', {},
+    h('button.msg-act' + (m.pinned ? '.on' : ''), {
+      title: m.pinned ? 'Unpin' : 'Pin: keep it in view for the rest of this conversation',
+      'aria-label': m.pinned ? 'Unpin message' : 'Pin message', 'aria-pressed': m.pinned ? 'true' : 'false',
+      onclick: () => togglePin(m),
+    }, icon('pin')),
+    h('button.msg-act', { title: 'Remember: keep it as a memory, for good', 'aria-label': 'Remember this message', onclick: () => rememberMessage(m) }, icon('brain')),
+    h('button.msg-act', { title: 'Delete: remove it here and from what Patch remembers of this conversation', 'aria-label': 'Delete message', onclick: () => deleteMessage(m) }, icon('trash')));
+  const mine = m.role === 'user';
+  const who = mine ? 'you' : (S.sprigs.get(m.character)?.name || m.name || 'thicket').toLowerCase();
+  const retry = m.failed && h('button.linkish.err', { type: 'button', onclick: () => { const c = S.chats.get(m.chat); c.messages = c.messages.filter((x) => x !== m); send(m.chat, m.text ?? m.content, m.files || []); } }, `Not sent (${m.failed}). Retry`);
+  return h('article.msg' + (mine ? '.mine' : '') + (m.pending ? '.pending' : '') + (m.pinned ? '.pinned' : '') + (animate ? '.new' : ''), {},
+    h('header', {}, h('span.who', {}, who), h('span.when', {}, m.pending ? 'sending…' : clock(m.at)), m.pinned && h('span.tag', {}, 'pinned'), actions),
+    h('div.body', { html: md(m.content) }),
+    !mine && m.audio && voicePlayer(m, S.sprigs.get(m.character) || { name: who }),
+    retry);
+}
+
+// ---------- the lab ----------
+
+async function loadLab(manual) {
+  if (S.labBusy) return;
+  S.labBusy = true;
+  if (manual) renderPanel();
+  const session = S.session;
+  try {
+    const r = await api('/api/lab');
+    if (session !== S.session) return;
+    S.lab = r;
+  } catch (e) {
+    if (session !== S.session) return;
+    S.lab = { connected: true, error: e.message };
+  } finally {
+    S.labBusy = false;
+    S.labAt = Date.now();
+  }
+  renderStageChrome(); renderBar();
+  if (S.panel === 'lab') renderPanel();
+}
+
+// ask puts a request in the composer for the person to finish or send.
+function ask(text) {
+  const ta = $bar?.querySelector('textarea');
+  if (!ta) return;
+  ta.value = text;
+  S.drafts.set(S.chat, text);
+  ta.dispatchEvent(new Event('input'));
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
+function labView() {
+  const lab = S.lab;
+  const name = S.bot?.name || 'Patch';
+  if (!lab) { if (!S.labBusy) loadLab(); return h('p.d-empty', {}, 'Checking the lab…'); }
+  if (!lab.connected) {
+    return h('div.lab-empty', {},
+      h('p', {}, 'The homelab plugin isn’t connected, so I can’t see the lab.'),
+      h('p.d-empty', {}, 'In docker-compose.yml, give the homelab service what to watch: HOMELAB_DOCKER_HOSTS, HOMELAB_PORTAINER_URL, HOMELAB_PROXMOX_URL, HOMELAB_TRUENAS_URL and their keys. Then docker compose up -d. docs/homelab.md walks through it.'));
+  }
+  if (lab.error) return h('div.lab-empty', {}, h('p.err', {}, 'Couldn’t read the lab: ' + lab.error));
+  const ov = lab.overview || {};
+  if (ov.note) return h('div.lab-empty', {}, h('p', {}, ov.note));
+  const issues = ov.issues || [];
+  const out = [];
+  out.push(h('section.lab-sec', {},
+    h('h3', {}, 'Issues', h('span.n', {}, String(issues.length))),
+    issues.length ? h('ul.issues', {}, issues.map((i) => h('li.issue.' + i.severity, {},
+      h('div.issue-top', {}, h('span.sev', {}, i.severity === 'critical' ? 'crit' : 'warn'), h('span.src', {}, i.source)),
+      h('p', {}, i.summary),
+      i.hint && h('small', {}, i.hint),
+      h('div.issue-act', {},
+        h('button.chip', { type: 'button', onclick: () => ask(`${name}, look into this: ${i.summary}`) }, 'Look into it'),
+        h('button.chip', { type: 'button', onclick: () => send(S.chat, `${name}, fix this if you can, then tell me what you did: ${i.summary}`) }, 'Fix it')))))
+      : h('p.d-empty', {}, 'All clear.')));
+  const bar = (pctUsed) => h('span.meter', { style: { '--p': Math.min(100, pctUsed || 0) + '%' }, 'aria-hidden': 'true' }, h('i'));
+  if (ov.docker) {
+    out.push(h('section.lab-sec', {}, h('h3', {}, 'Docker'),
+      h('dl.lab-rows', {}, ov.docker.map((d) => h('div', {},
+        h('dt', {}, d.host + (d.via ? ' · ' + d.via : '')),
+        h('dd', {}, d.error ? h('span.err', {}, d.error) : `${d.running}/${d.containers} running${d.unhealthy ? `, ${d.unhealthy} unhealthy` : ''}`))))));
+  }
+  if (ov.proxmox) {
+    const p = ov.proxmox;
+    out.push(h('section.lab-sec', {}, h('h3', {}, 'Proxmox'),
+      p.error ? h('p.err', {}, p.error) : h('dl.lab-rows', {},
+        (p.nodes || []).map((n) => h('div', {}, h('dt', {}, n.node), h('dd', {}, `${n.status}${n.cpu_percent != null ? ` · cpu ${n.cpu_percent}%` : ''}${n.memory_percent != null ? ` · mem ${n.memory_percent}%` : ''}`))),
+        p.guests && h('div', {}, h('dt', {}, 'guests'), h('dd', {}, Object.entries(p.guests).map(([k, v]) => `${v} ${k.replace('_', ' ')}`).join(', '))),
+        (p.storage || []).map((s) => h('div', {}, h('dt', {}, s.storage + (s.node ? ' · ' + s.node : '')), h('dd', {}, bar(s.used_percent), `${s.used_percent ?? '?'}%`))))));
+  }
+  if (ov.truenas) {
+    const tn = ov.truenas;
+    out.push(h('section.lab-sec', {}, h('h3', {}, 'TrueNAS'),
+      tn.error ? h('p.err', {}, tn.error) : h('dl.lab-rows', {},
+        tn.system && h('div', {}, h('dt', {}, tn.system.hostname || 'system'), h('dd', {}, `${tn.system.version || ''} · up ${tn.system.uptime || '?'}`)),
+        (tn.pools || []).map((p) => h('div', {}, h('dt', {}, p.pool), h('dd', {}, bar(p.used_percent), `${p.status?.toLowerCase()} · ${p.used_percent ?? '?'}%`))),
+        tn.apps && h('div', {}, h('dt', {}, 'apps'), h('dd', {}, Object.entries(tn.apps).map(([k, v]) => `${v} ${k}`).join(', '))))));
+  }
+  if (ov.config_problems) out.push(h('p.err', {}, 'Setup problems: ' + ov.config_problems));
+  out.push(h('p.d-empty', {}, `Checked ${relTime(new Date(S.labAt).toISOString())}. ${name} watches this on its own and messages you (on Discord or wherever you talk) when something breaks.`));
+  return out;
+}
+
+// ---------- routines ----------
+
+function routinesView() {
+  const bot = S.bot;
+  if (!bot) return h('p.d-empty', {}, 'No bot.');
+  if (!S.routines.has(bot.id)) { S.routines.set(bot.id, undefined); loadRoutines(bot.id); }
+  else if (Date.now() - (S.detailsAt.get(bot.id) || 0) > 60000) loadRoutines(bot.id);
+  const routines = S.routines.get(bot.id);
+  const name = bot.name;
+  const list = routines === undefined ? h('p.d-empty', {}, 'Loading…')
+    : routines === null ? h('p.d-empty', {}, 'Couldn’t load routines.')
+      : routines.length === 0 ? h('p.d-empty', {}, 'No routines yet.')
+        : h('ul.routines', {}, routines.map((r) => {
+          const st = !r.enabled ? 'idle' : r.last_status === 'error' || r.last_status === 'missed' ? 'err' : r.last_status ? 'ok' : 'idle';
+          const label = !r.enabled ? 'Paused' : r.last_status ? `${{ ok: 'Ran', empty: 'Nothing to report', error: 'Failed', missed: 'Missed', running: 'Running' }[r.last_status] || r.last_status}${r.last_run_at ? ' ' + relTime(r.last_run_at) : ''}` : 'Not run yet';
+          return h('li.routine.' + st, {}, h('b', {}, r.name), h('small', { title: r.schedule }, `${cronText(r.schedule)} · ${label}`));
+        }));
+  const pro = S.proactive.get(bot.id);
+  return [
+    list,
+    h('div.chips.left', {},
+      h('button.chip', { type: 'button', onclick: () => send(S.chat, `${name}, set up the issue watch: check the lab every 5 minutes, fix what you safely can, and message me about anything new.`) }, 'Issue watch'),
+      h('button.chip', { type: 'button', onclick: () => send(S.chat, `${name}, set up a weekly lab review on Sunday mornings.`) }, 'Weekly review'),
+      h('button.chip', { type: 'button', onclick: () => ask(`${name}, every `) }, 'Something else')),
+    pro && h('p.d-empty', {}, `Unprompted messages today: ${pro.sent_today} of ${pro.daily_messages}.`),
+    bot.speaks && bot.speaks !== 'never' && h('section.lab-sec', {}, h('h3', {}, 'Voice'),
+      h('div.chips.left', { role: 'group', 'aria-label': 'How it speaks to you' }, [['full', 'Read it all'], ['brief', 'Short version'], ['off', 'Text only']].map(([k, label]) =>
+        h('button.chip' + (bot.voice_mode === k ? '.primary' : ''), { 'aria-pressed': bot.voice_mode === k ? 'true' : 'false', onclick: () => setVoiceMode(bot, k) }, label)))),
+  ];
+}
+
+function renderDetails() { if (S.panel === 'routines') renderPanel(); }
+
+// ---------- composer ----------
+
+function composer(chat) {
+  const name = S.bot?.name || 'Patch';
+  const ta = h('textarea', { rows: 1, placeholder: `Talk to ${name}`, 'aria-label': `Message ${name}`, enterkeyhint: 'send' });
+  ta.value = S.drafts.get(chat) || '';
+  let files = [];
+  const btn = h('button.send', { type: 'submit', 'aria-label': 'Send', disabled: !ta.value.trim() }, icon('send'));
+  const tray = h('div.tray');
+  const showFiles = () => {
+    tray.replaceChildren(...files.map((f) => h('span.chip.file', {}, fileLine(f),
+      h('button', { type: 'button', 'aria-label': 'Remove ' + f.name, onclick: () => { files = files.filter((x) => x !== f); showFiles(); grow(); } }, icon('x')))));
+  };
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; btn.disabled = !ta.value.trim() && !files.length; };
+  ta.addEventListener('input', () => { S.drafts.set(chat, ta.value); grow(); });
+  const submit = () => {
+    const text = ta.value;
+    const sending = files;
+    if (!text.trim() && !sending.length) return;
+    ta.value = ''; S.drafts.delete(chat); files = []; showFiles(); grow();
+    send(chat, text, sending);
+  };
+  const addFiles = (list) => {
+    const room = MAX_FILES - files.length;
+    const add = [...list].slice(0, Math.max(room, 0));
+    if (list.length > add.length) toast(`Up to ${MAX_FILES} files per message`);
+    files = files.concat(add); showFiles(); grow(); ta.focus();
+  };
+  const picker = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*,audio/*,.pdf,.txt,.md,.csv,.json,.log,.yml,.yaml,.conf', onchange: () => { addFiles(picker.files); picker.value = ''; } });
+  const attach = h('button.ctl.round', { type: 'button', 'aria-label': 'Attach files', title: 'Attach a log, screenshot or compose file', onclick: () => picker.click() }, icon('clip'));
+  const mic = canRecord() && recorder(() => ta, (f) => { files = files.concat(f); submit(); });
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !MOBILE.matches) { e.preventDefault(); submit(); }
+  });
+  queueMicrotask(grow);
+  return h('form.composer', { onsubmit: (e) => { e.preventDefault(); submit(); } },
+    tray,
+    h('div.box', { ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); } },
+      mic, attach, picker, ta, btn));
+}
+
+// ---------- data ----------
 
 // A spoken reply arrived for a message: add its player. It's remembered,
 // so a history load that started before it (or a message not loaded yet)
@@ -708,90 +1094,14 @@ function withAudio(chat, msgs) {
   return msgs;
 }
 
-// A sprig was created, changed or removed: reload the roster so it shows
-// up in the sidebar straight away. Several events in a row load once.
-let rosterTimer;
-function onRoster() {
-  clearTimeout(rosterTimer);
-  rosterTimer = setTimeout(async () => {
-    const had = new Set(S.order);
-    try { await refreshMe(); } catch { return; }
-    renderShell();
-    for (const id of S.order) if (!had.has(id)) toast(`${S.sprigs.get(id).name} has joined. Find them in the sidebar.`);
-  }, 300);
-}
-
-async function resync() {
-  try { await refreshMe(); } catch { return; }
-  for (const chat of S.panes) await loadChat(chat, { fresh: true });
-  if (S.me) renderShell();
-}
-
-function onMessage(chat, m) {
-  const c = S.chats.get(chat);
-  // Keep it even while the chat's first load (or a retry) is in flight:
-  // loadChat merges what arrived here with its snapshot by id.
-  if (c && !c.messages.some((x) => x.id === m.id)) {
-    // Replace the optimistic copy of our own message if it's still there.
-    const i = m.role === 'user' ? c.messages.findIndex((x) => x.pending && x.content === m.content) : -1;
-    if (i >= 0) c.messages.splice(i, 1, m); else c.messages.push(m);
-  }
-  if (m.role === 'assistant') {
-    S.typing.delete(chat);
-    notify(chat, m);
-    // A sprig's message can change today's count or release a held one:
-    // mark its details stale, and refresh them if they're showing.
-    S.detailsAt.delete(sprigOf(chat));
-    if (S.details && sprigOf(S.panes[S.focus] || '') === sprigOf(chat)) renderDetails();
-  }
-  S.latest.set(chat, m);
-  if (S.panes.includes(chat) && document.visibilityState === 'visible') markRead(chat);
-  renderFeed(chat, m.id);
-  renderSidebar();
-  updatePaneHead(chat);
-}
-
-function onTyping(chat) {
-  S.typing.set(chat, Date.now());
-  renderFeed(chat);
-  renderSidebar();
-  updatePaneHead(chat);
-  setTimeout(() => { if (Date.now() - (S.typing.get(chat) || 0) >= TYPING_MS) { S.typing.delete(chat); renderFeed(chat); renderSidebar(); updatePaneHead(chat); } }, TYPING_MS + 50);
-}
-
-function onDeleted(chat, id) {
-  const c = S.chats.get(chat);
-  if (c) c.messages = c.messages.filter((m) => m.id !== id);
-  S.audio.get(chat)?.delete(id);
-  if (S.latest.get(chat)?.id === id) S.latest.delete(chat);
-  renderFeed(chat);
-  renderSidebar();
-}
-
 const isTyping = (chat) => Date.now() - (S.typing.get(chat) || 0) < TYPING_MS;
 
 function markRead(chat) {
   const last = S.latest.get(chat);
   if (last && (S.lastRead[chat] || 0) < last.id) { S.lastRead[chat] = last.id; save('thicket.read', S.lastRead); }
 }
+
 const unread = (chat) => { const l = S.latest.get(chat); return !!l && l.role === 'assistant' && l.id > (S.lastRead[chat] || 0); };
-
-function notify(chat, m) {
-  if (document.visibilityState === 'visible' && S.panes.includes(chat)) return;
-  if (!('Notification' in window) || Notification.permission !== 'granted' || !load('thicket.notify', false)) return;
-  const s = S.sprigs.get(m.character);
-  try {
-    const n = new Notification(s?.name || 'Thicket', { body: plain(m.content).slice(0, 180), tag: chat, icon: '/app/icon-192.png' });
-    // In the desktop app, thicketDesktop brings a hidden window back.
-    n.onclick = () => { window.thicketDesktop?.show(); window.focus(); openChat(chat); n.close(); };
-  } catch { /* some platforms only allow notifications from the service worker */ }
-}
-
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && S.me) { S.panes.forEach(markRead); renderSidebar(); }
-});
-
-// ---------- data ----------
 
 async function loadChat(chat, opts = {}) {
   let c = S.chats.get(chat);
@@ -839,6 +1149,7 @@ async function loadRoutines(id) {
 }
 
 let tempId = -1;
+
 // fileLine is how a sent file shows in the chat (the server stores the same).
 const fileLine = (f) => (f.type.startsWith('audio/') ? '🎤 ' : '📎 ') + f.name;
 
@@ -858,7 +1169,7 @@ async function send(chat, text, files = []) {
     const dup = c.messages.some((x) => x.id === res.message.id);
     if (i >= 0) { if (dup) c.messages.splice(i, 1); else c.messages.splice(i, 1, res.message); }
     if ((S.latest.get(chat)?.id || 0) < res.message.id) S.latest.set(chat, res.message);
-    renderSidebar();
+    renderChrome();
   } catch (e) {
     if (session !== S.session) return;
     m.pending = false; m.failed = e.message || 'Not sent';
@@ -873,78 +1184,22 @@ function formOf(text, files) {
   return fd;
 }
 
-// ---------- layout actions ----------
-
-async function openChat(chat, opts = {}) {
-  S.view = null;
-  const at = S.panes.indexOf(chat);
-  if (at >= 0) {
-    S.focus = at;
-  } else if (opts.split && !MOBILE.matches && S.panes.length > 0) {
-    if (S.panes.length >= MAX_PANES) S.panes.splice(S.focus === 0 ? 1 : 0, 1);
-    S.panes.push(chat);
-    S.focus = S.panes.length - 1;
-  } else if (S.panes.length) {
-    S.panes[S.focus] = chat;
-  } else {
-    S.panes = [chat];
-    S.focus = 0;
-  }
-  persistLayout();
-  renderShell();
-  await loadChat(chat);
-  if (!S.me) return; // signed out meanwhile
-  markRead(chat);
-  renderFeed(chat);
-  renderSidebar();
-  if (!MOBILE.matches) paneEls.get(chat)?.querySelector('textarea')?.focus();
-}
-
-function closePane(chat) {
-  const i = S.panes.indexOf(chat);
-  if (i < 0) return;
-  S.panes.splice(i, 1);
-  S.focus = Math.max(0, Math.min(S.focus, S.panes.length - 1));
-  paneEls.delete(chat);
-  persistLayout();
-  renderShell();
-}
-
-function goHome() {
-  S.view = null;
-  S.panes = [];
-  S.focus = 0;
-  persistLayout();
-  renderShell();
-}
-
-function toggleDetails(force) {
-  S.details = force ?? !S.details;
-  persistLayout();
-  renderMain();
-}
-
-function cycleTheme() {
-  const cur = document.documentElement.dataset.theme || 'auto';
-  setTheme({ auto: 'dark', dark: 'light', light: 'auto' }[cur]);
-}
-
 function setTheme(next) {
   if (next === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
   try { if (next === 'auto') localStorage.removeItem('thicket.theme'); else localStorage.setItem('thicket.theme', next); } catch { /* ignore */ }
-  fields.forEach((f) => { f.drawn = 0; });
-  renderSidebar();
+  colors = null; wakeTile();
+  renderChrome();
   toast({ auto: 'Theme follows your system', dark: 'Dark theme', light: 'Light theme' }[next]);
 }
 
 async function toggleNotify() {
   if (!('Notification' in window)) return toast('This browser can’t show notifications.');
-  if (load('thicket.notify', false)) { save('thicket.notify', false); renderSidebar(); return toast('Notifications off'); }
+  if (load('thicket.notify', false)) { save('thicket.notify', false); renderChrome(); return toast('Notifications off'); }
   const p = await Notification.requestPermission();
   if (p !== 'granted') return toast('Notifications are blocked for this site in your browser settings.');
   save('thicket.notify', true);
-  renderSidebar();
-  toast('You’ll get a notification when a sprig messages you in the background.');
+  renderChrome();
+  toast('You’ll get a notification when Patch messages you in the background.');
 }
 
 async function signOut() {
@@ -952,510 +1207,32 @@ async function signOut() {
   endSession();
 }
 
-// endSession drops everything the signed-in account loaded and shows the
-// signed-out screen. Used for sign-out and for a session that expired or
-// was revoked. Requests still in flight compare S.session before writing
-// anything, so a late response can't bring the account's data back.
-function endSession() {
-  document.querySelector('.sheet.settings')?.remove(); // it shows the account that just ended
-  es?.close();
-  clearTimeout(downTimer);
-  save('thicket.layout', null);
-  S.session++;
-  S.me = null;
-  S.panes = []; S.focus = 0; S.details = false; S.filter = '';
-  [S.sprigs, S.latest, S.chats, S.audio, S.typing, S.routines, S.proactive, S.detailsAt, S.drafts].forEach((m) => m.clear());
-  S.order = [];
-  paneEls.clear();
-  $sidebar = $main = null;
-  showSignedOut();
-}
+// ---------- settings ----------
 
-// ---------- shell ----------
-
-let $sidebar, $main;
-const paneEls = new Map();
-
-function renderShell() {
-  if (!$sidebar || !$app.contains($sidebar)) {
-    $app.className = '';
-    $sidebar = h('aside.sidebar', { 'aria-label': 'Sprigs' });
-    $main = h('main.main');
-    $app.replaceChildren(h('div.shell', {}, $sidebar, $main));
-  }
-  $app.firstChild.classList.toggle('in-chat', S.panes.length > 0 || !!S.view);
-  renderSidebar();
-  renderMain();
-}
-
-function sprigRow(chat) {
-  const room = isRoom(chat);
-  const s = room ? null : S.sprigs.get(sprigOf(chat));
-  const last = S.latest.get(chat);
-  const typing = isTyping(chat);
-  const name = room ? 'Everyone' : s.name;
-  let preview = room ? 'Talk to any sprig by name' : s.role;
-  if (last) preview = (last.role === 'user' ? 'You: ' : room && S.sprigs.get(last.character) ? S.sprigs.get(last.character).name + ': ' : '') + plain(last.content);
-  if (typing) preview = (room ? 'Someone' : s.name) + ' is typing…';
-  const active = S.panes.includes(chat);
-  return h('div.row' + (active ? '.active' : ''), {
-    role: 'button', tabindex: 0, 'aria-current': active ? 'true' : null,
-    onclick: (e) => openChat(chat, { split: e.shiftKey || e.metaKey || e.ctrlKey }),
-    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChat(chat, { split: e.shiftKey }); } },
-    style: { '--c': s?.color || 'var(--accent)' },
-  },
-  room ? cluster() : orb(s, 42, { dot: true }),
-  h('div.meta', {},
-    h('div.top', {}, h('span.name', {}, name), last && h('span.time', {}, relTime(last.at))),
-    h('div.preview' + (typing ? '.typing' : ''), {}, preview)),
-  unread(chat) && !active && h('span.unread', { 'aria-label': 'unread' }),
-  !active && h('button.split', { title: 'Open side by side (or Shift-click)', 'aria-label': `Open ${name} side by side`, onclick: (e) => { e.stopPropagation(); openChat(chat, { split: true }); } }, icon('split')));
-}
-
-// desktopBadge shows the unread count on the dock or launcher icon when
-// running in the desktop app.
-let lastBadge = -1;
-function desktopBadge() {
-  if (!window.thicketDesktop || !S.me) return;
-  const n = [...S.latest.keys()].filter(unread).length;
-  if (n !== lastBadge) { lastBadge = n; window.thicketDesktop.setBadge(n); }
-}
-
-function renderSidebar() {
-  if (!$sidebar || !S.me) return;
-  desktopBadge();
-  const theme = document.documentElement.dataset.theme || 'auto';
-  const q = S.filter.toLowerCase();
-  const matches = (id) => {
-    if (!q) return true;
-    if (id === ROOM) return 'everyone room'.includes(q);
-    const s = S.sprigs.get(id);
-    const last = S.latest.get(chatOf(id));
-    return [s.name, s.full_name, s.role, last?.content || ''].join(' ').toLowerCase().includes(q);
-  };
-  const ids = S.order.filter(matches);
-  // Most recently active first, host breaks ties.
-  ids.sort((a, b) => (S.latest.get(chatOf(b))?.id || 0) - (S.latest.get(chatOf(a))?.id || 0));
-
-  const st = S.status;
-  const pills = [];
-  pills.push(h('span.pill' + (S.online ? '.ok' : '.bad'), {}, h('i'), S.online ? 'Live' : 'Reconnecting'));
-  if (st.channels?.discord !== undefined) pills.push(h('span.pill' + (st.channels.discord ? '.ok' : '.warn'), {}, h('i'), 'Discord'));
-  const u = S.me.user;
-  const admin = u.role === 'owner' || u.role === 'admin';
-  if (!st.model_key) {
-    pills.push(admin && hostSprig()
-      ? h('button.pill.warn.act', { title: 'Sprigs can’t reply until there’s a model key', onclick: askKey }, h('i'), 'No model key: add one')
-      : h('span.pill.warn', { title: 'Sprigs can’t reply until the owner adds a model key' }, h('i'), 'No model key'));
-  }
-
-  const meter = admin && st.budget_day > 0 && h('div.meter', { title: `Spent this month: $${(st.spend_month || 0).toFixed(2)}${st.budget_month ? ' of $' + st.budget_month : ''}` },
-    h('div', { style: { display: 'flex', 'justify-content': 'space-between' } }, h('span', {}, 'Today’s spend'), h('span', {}, `$${(st.spend_day || 0).toFixed(2)} / $${st.budget_day}`)),
-    h('div.bar', {}, h('b', { style: { width: Math.min(100, (100 * (st.spend_day || 0)) / st.budget_day) + '%' } })));
-
-  const search = h('input', {
-    type: 'search', placeholder: 'Search sprigs and chats', value: S.filter, 'aria-label': 'Search',
-    oninput: (e) => { S.filter = e.target.value; renderSidebar(); },
-  });
-  const had = $sidebar.querySelector('input');
-  const refocus = had && document.activeElement === had ? had.selectionStart : null;
-
-  // replaceChildren would print a skipped (false or null) region as text.
-  $sidebar.replaceChildren(...[
-    h('div.sb-head', {},
-      h('div.brand', {}, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Thicket'),
-      h('button.icon-btn', { title: 'Home', 'aria-label': 'Home', 'aria-pressed': S.panes.length === 0 ? 'true' : 'false', onclick: goHome }, icon('home')),
-      h('button.icon-btn', { title: 'Theme', 'aria-label': 'Change theme', onclick: cycleTheme }, icon(theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'auto'))),
-    hostStrip(),
-    h('label.search', {}, icon('search'), search, h('kbd', {}, '⌘K')),
-    !q && S.order.length > 1 && h('div.strip', { role: 'list', 'aria-label': 'Quick open' }, S.order.map((id) => {
-      const s = S.sprigs.get(id);
-      return h('button', { role: 'listitem', title: s.role, onclick: () => openChat(chatOf(id)) }, orb(s, 46), h('span', {}, s.name));
-    })),
-    h('div.sb-scroll', {},
-      ids.length > 0 && [h('div.sb-label', {}, h('span', {}, S.order.length > 1 ? 'Sprigs' : 'Chat'), S.order.length > 1 && h('span', {}, String(S.order.length))), ids.map((id) => sprigRow(chatOf(id)))],
-      // Everything from the household days stays, but quietly, below.
-      h('div.quiet-group', {},
-        matches(ROOM) && [h('div.sb-label', {}, 'Rooms'), sprigRow(chatOf(ROOM))],
-        !q && householdRows(),
-        !q && memoryRows()),
-      q && !ids.length && !matches(ROOM) && h('div.d-empty', { style: { padding: '12px' } }, 'Nothing matches “' + S.filter + '”.')),
-    h('div.sb-foot', {},
-      h('div.status-line', {}, pills),
-      meter,
-      h('div.me', {},
-        h('span.me-avatar', { 'aria-hidden': 'true' }, initials(u.name || 'You')),
-        h('button.who', { title: 'Your account: name, timezone, password and sessions', onclick: () => openSettings('account') }, h('b', {}, u.name || 'You'), h('small', {}, { owner: 'Owner', admin: 'Admin', kid: 'Kid' }[u.role] || 'Member')),
-        h('button.icon-btn', { title: S.me.settings ? 'Settings: models, spending, connectors and your account' : 'Settings: your account and this browser', 'aria-label': 'Settings', onclick: () => openSettings() }, icon('sliders')),
-        h('button.icon-btn', { title: 'Notifications', 'aria-label': 'Toggle notifications', 'aria-pressed': load('thicket.notify', false) ? 'true' : 'false', onclick: toggleNotify }, icon('bell')),
-        h('button.icon-btn', { title: 'Sign out', 'aria-label': 'Sign out', onclick: signOut }, icon('out')))),
-  ].filter(Boolean));
-  if (refocus !== null) { search.focus(); search.setSelectionRange(refocus, refocus); }
-}
-
-function renderMain() {
-  if (!$main) return;
-  const kids = [];
-  if (S.view) {
-    kids.push(renderView());
-  } else if (S.panes.length === 0) {
-    kids.push(renderHome());
-  } else {
-    const wrap = h('div.panes' + (S.panes.length > 1 ? '.multi' : ''));
-    S.panes.forEach((chat, i) => {
-      const el = paneEls.get(chat) || buildPane(chat);
-      el.classList.toggle('focused', i === S.focus);
-      wrap.append(el);
-    });
-    kids.push(wrap);
-  }
-  if (S.details && S.panes.length) kids.push(h('aside.details', { 'aria-label': 'Details' }));
-  // Keep pane nodes (and their scroll and drafts) when re-laying out.
-  $main.replaceChildren(...kids);
-  for (const chat of [...paneEls.keys()]) if (!S.panes.includes(chat)) paneEls.delete(chat);
-  S.panes.forEach((chat) => { updatePaneHead(chat); renderFeed(chat); });
-  renderDetails();
-}
-
-// ---------- home ----------
-
-function greeting() {
-  const hr = new Date().getHours();
-  const part = hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-  return part + (S.me.user.name ? ', ' + S.me.user.name.split(' ')[0] : '');
-}
-
-// hostSprig is the sprig that does setup in chat (Patch, unless renamed).
-function hostSprig() {
-  return [...S.sprigs.values()].find((s) => s.host);
-}
-
-// askHost opens the host's chat with a request started for the person to
-// finish and send. Nothing is sent for them.
-async function askHost(text, note) {
-  const host = hostSprig();
-  if (!host) return toast('There’s no host sprig to ask.');
-  const chat = chatOf(host.id);
-  document.querySelector('.sheet.settings')?.remove(); // the chat is behind it
-  if (text) S.drafts.set(chat, text);
-  // openChat builds the pane before it waits for the messages. The request
-  // goes in now, never after the wait: by then the person may be typing.
-  const opened = openChat(chat);
-  const ta = paneEls.get(chat)?.querySelector('textarea');
-  if (ta) {
-    if (text) { ta.value = text; ta.dispatchEvent(new Event('input')); }
-    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
-  }
-  if (note) toast(note);
-  await opened;
-}
-
-const askKey = () => askHost('', `Paste your OpenRouter key (it starts with sk-or-) to ${hostSprig()?.name || 'the host'}. It’s encrypted, and no model sees it.`);
-
-// What the host sets up in chat, so nobody has to guess that it's asked for.
-function setupIdeas() {
-  const host = hostSprig();
-  const u = S.me.user;
-  if (!host || u.role === 'kid') return null;
-  const admin = u.role === 'owner' || u.role === 'admin';
-  const n = host.name;
-  const ideas = [
-    admin && !S.status.model_key && ['key', 'Add a model key', `${n} can’t think without one. Paste it in the chat.`, askKey],
-    ['search', 'Check on the lab', 'Containers, guests, pools and alerts, in one look.', () => askHost(`${n}, how’s the lab looking? `)],
-    ['bell', 'Watch something', 'A container, a disk, a backup job: told when it changes.', () => askHost(`${n}, keep an eye on `)],
-    ['sliders', 'Find an improvement', 'One change worth making this week, with the why.', () => askHost(`${n}, what would you improve first in my lab? `)],
-    ['calendar', 'Schedule a routine', 'A weekly review, a morning summary, a reminder.', () => askHost(`${n}, can you set up a routine that `)],
-    admin && ['split', 'Connect a service', 'Home Assistant, Notion, Linear and other tools.', () => askHost(`${n}, can you connect `)],
-  ].filter(Boolean);
-  return [
-    h('div.section-title', {}, h('h2', {}, `Start with ${n}`), h('small', {}, 'Each one starts a sentence for you to finish')),
-    h('div.ideas', {}, ideas.map(([ic, title, sub, go]) => h('button.idea', { onclick: go }, h('span.view-mark', { 'aria-hidden': 'true' }, icon(ic)), h('div', {}, h('b', {}, title), h('small', {}, sub))))),
-  ];
-}
-
-// The host's strip at the top of the sidebar: its name, whether it's
-// working, and the mark field. The canvas is kept across renders.
-let stripField, homeField;
-function workState() {
-  const on = anyWorking();
-  return h('span.work-state' + (on ? '.on' : ''), { 'data-work-state': '' }, on ? 'working' : 'watching');
-}
-
-function hostStrip() {
-  const host = hostSprig();
-  if (!host || S.me.user.role === 'kid') return null;
-  stripField ||= markField('band', 'strip-field', true, anyWorking, 0.66);
-  return h('button.host-strip', { title: `Open your chat with ${host.name}`, onclick: () => openChat(chatOf(host.id)) },
-    stripField, h('span.strip-text', {}, h('b', {}, host.name), workState()));
-}
-
-function renderHome() {
-  const host = S.sprigs.get(S.order[0]);
-  const others = S.order.length > 1;
-  const cards = others && S.order.map((id) => {
-    const s = S.sprigs.get(id);
-    const last = S.latest.get(chatOf(id));
-    return h('button.card', { onclick: (e) => openChat(chatOf(id), { split: e.shiftKey }) },
-      h('div.head', {}, orb(s, 40, { dot: true }), h('div', {}, h('b', {}, s.name), h('small', {}, last ? 'Last spoke ' + relTime(last.at) : s.host ? 'Your host' : 'Say hello'))),
-      h('p', {}, s.role),
-      h('div.foot', {},
-        s.traits.slice(0, 2).map((t) => h('span.tag', {}, t)),
-        s.memories > 0 && h('span.tag.num', {}, `${s.memories} memories`)));
-  });
-  const name = host?.name || 'Patch';
-  const box = composer(chatOf(ROOM), { home: true, placeholder: others ? `Ask anything. Start with a name to pick who answers, e.g. “${name}, …”` : `Ask ${name} anything about the lab` });
-  const last = host && S.latest.get(chatOf(host.id));
-  homeField ||= markField('limb', 'home-field', true);
-  const meta = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v));
-  return h('section.home', {},
-    h('div.home-main', {},
-      h('div.home-scroll', {}, h('div.home-inner', {},
-        h('div.hero', {},
-          h('h1', {}, greeting()),
-          h('p', {}, host ? `${name} keeps an eye on the lab, remembers how it’s built, and comes to you when something needs a look.` : 'Your sprigs remember you and follow up.')),
-        setupIdeas(),
-        others && [h('div.section-title', {}, h('h2', {}, 'Sprigs'), h('small', {}, 'Shift-click to open side by side')), h('div.cards', {}, cards)])),
-      box),
-    host && h('aside.field-panel', { 'aria-label': `${name}’s status` },
-      homeField,
-      h('div.field-top', {}, h('span.num', {}, clock(new Date().toISOString())), workState()),
-      h('button.field-name', { onclick: () => openChat(chatOf(host.id)), title: `Open your chat with ${name}` }, name),
-      h('dl.field-meta', {},
-        meta('link', S.online ? 'live' : 'reconnecting'),
-        meta('memories', String(host.memories || 0)),
-        meta('last word', last ? relTime(last.at) : 'not yet'))));
-}
-
-// ---------- household: calendar and kid chats ----------
-
-function householdRows() {
-  const rows = [];
-  if (S.me.calendar) rows.push(viewRow('calendar', 'Calendar', 'Your calendars, sprig jobs and what sprigs added', icon('calendar')));
-  for (const k of S.me.parent_of || []) {
-    rows.push(viewRow('kid:' + k.id, `${k.name}’s chats`, 'With ' + k.kids.map((x) => x.name).join(', '), orb(k, 42)));
-  }
-  // Phones have no home screen (the sidebar is home), so the setup ideas
-  // get a row of their own there.
-  const host = hostSprig();
-  if (MOBILE.matches && host && S.me.user.role !== 'kid') rows.push(viewRow('setup', 'Set things up', `Checks, watches and routines, with ${host.name}`, icon('leaf')));
-  return rows.length ? [h('div.sb-label', {}, 'Household'), rows] : null;
-}
-
-function viewRow(view, name, sub, mark) {
-  const active = S.view === view;
-  return h('div.row' + (active ? '.active' : ''), {
-    role: 'button', tabindex: 0, 'aria-current': active ? 'true' : null,
-    onclick: () => openView(view),
-    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openView(view); } },
-  }, h('span.view-mark', { 'aria-hidden': 'true' }, mark), h('div.meta', {}, h('div.top', {}, h('span.name', {}, name)), h('div.preview', {}, sub)));
-}
-
-function openView(view) {
-  S.view = view;
-  S.panes = [];
-  S.focus = 0;
-  renderShell();
-}
-
-function renderView() {
-  if (S.view === 'calendar') return renderCalendar();
-  if (S.view === 'setup' && hostSprig()) {
-    return h('section.view', { 'aria-label': 'Set things up' },
-      viewHead('Set things up', 'Setup happens in chat', h('span.view-mark', { 'aria-hidden': 'true' }, icon('leaf'))),
-      h('div.view-scroll', {}, h('div.view-inner', {}, setupIdeas())));
-  }
-  if (S.view === 'memory') return renderMemory();
-  const kid = (S.me.parent_of || []).find((k) => 'kid:' + k.id === S.view);
-  if (kid) return renderKidChats(kid);
-  return h('section.view', {}, h('div.view-scroll', {}, h('p.d-empty', {}, 'Nothing here.')));
-}
-
-function viewHead(title, sub, mark, ...actions) {
-  return h('header.pane-head.view-head', {},
-    h('button.icon-btn.back', { 'aria-label': 'Back', onclick: goHome }, icon('back')),
-    mark, h('div.title', {}, h('b', {}, title), h('small', {}, sub)),
-    actions.length > 0 && h('div.actions', {}, actions));
-}
-
-// --- calendar ---
-
-const LAYERS = [['events', 'Events'], ['jobs', 'Sprig jobs'], ['outputs', 'Sprig outputs']];
-
-function weekStart(d) {
-  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); // Monday
-  return x;
-}
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-function renderCalendar() {
-  if (!S.cal.start) S.cal.start = weekStart(new Date());
-  const start = S.cal.start;
-  const end = new Date(start); end.setDate(end.getDate() + 7);
-  const last = new Date(end); last.setDate(last.getDate() - 1);
-  const range = `${start.toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${last.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`;
-  const move = (days) => { const d = new Date(S.cal.start); d.setDate(d.getDate() + days); S.cal.start = d; renderMain(); };
-  const body = h('div.cal-body', {}, h('p.d-empty', {}, 'Loading…'));
-  const filters = h('div.cal-filters');
-  const el = h('section.view', { 'aria-label': 'Calendar' },
-    viewHead('Calendar', range, h('span.view-mark', { 'aria-hidden': 'true' }, icon('calendar')),
-      h('button.chip', { onclick: () => move(-7), 'aria-label': 'Previous week' }, '‹'),
-      h('button.chip', { onclick: () => { S.cal.start = weekStart(new Date()); renderMain(); } }, 'This week'),
-      h('button.chip', { onclick: () => move(7), 'aria-label': 'Next week' }, '›')),
-    h('div.view-scroll', {}, h('div.view-inner', {}, filters, body, calendarSources())));
-  loadCalendar(start, end, filters, body);
-  return el;
-}
-
-async function loadCalendar(start, end, filters, body) {
-  const session = S.session;
-  const layers = LAYERS.map(([k]) => k).filter((k) => S.cal.layers[k] !== false);
-  const hide = Object.keys(S.cal.hide).filter((k) => S.cal.hide[k]);
-  let res;
-  try {
-    res = await api(`/api/calendar?from=${isoDay(start)}&to=${isoDay(end)}&layers=${layers.join(',')}&hide=${encodeURIComponent(hide.join(','))}`);
-  } catch (e) {
-    if (session === S.session) body.replaceChildren(h('p.d-empty', {}, 'Couldn’t load the calendar: ' + e.message));
-    return;
-  }
-  if (session !== S.session || !body.isConnected) return;
-  // Layer toggles, then one toggle per sprig.
-  const sprigIds = new Set([...Object.keys(res.sprigs || {}), ...Object.keys(S.cal.hide)]);
-  const sprigInfo = (id) => res.sprigs?.[id] || S.sprigs.get(id) || { name: id };
-  filters.replaceChildren(
-    h('div.chips.left', { role: 'group', 'aria-label': 'Layers' }, LAYERS.map(([k, label]) => toggleChip(label, S.cal.layers[k] !== false, () => {
-      S.cal.layers = { ...S.cal.layers, [k]: S.cal.layers[k] === false }; save('thicket.cal.layers', S.cal.layers); renderMain();
-    }))),
-    sprigIds.size > 0 && h('div.chips.left', { role: 'group', 'aria-label': 'Sprigs' }, [...sprigIds].map((id) => {
-      const s = sprigInfo(id);
-      return toggleChip(s.name, !S.cal.hide[id], () => {
-        S.cal.hide = { ...S.cal.hide, [id]: !S.cal.hide[id] }; if (!S.cal.hide[id]) delete S.cal.hide[id];
-        save('thicket.cal.hide', S.cal.hide); renderMain();
-      }, orb({ ...s, color: s.color || 'var(--accent)' }, 18));
-    })));
-  const days = [];
-  for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(d.getDate() + i); days.push(d); }
-  const today = isoDay(new Date());
-  const byDay = new Map(days.map((d) => [isoDay(d), []]));
-  for (const it of res.items) {
-    const k = it.all_day ? it.start.slice(0, 10) : isoDay(new Date(it.start));
-    byDay.get(k)?.push(it);
-  }
-  body.replaceChildren(...[
-    (res.errors || []).length > 0 && h('div.cal-warn', { role: 'status' }, 'Couldn’t load: ' + res.errors.join('; ')),
-    h('div.agenda', {}, days.map((d) => {
-      const items = byDay.get(isoDay(d));
-      return h('section.ag-day' + (isoDay(d) === today ? '.today' : ''), { 'aria-label': d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) },
-        h('h3', {}, h('span', {}, d.toLocaleDateString([], { weekday: 'short' })), h('b', {}, String(d.getDate()))),
-        h('div.ag-items', {}, items.length ? items.map((it) => calItem(it, sprigInfo)) : h('p.d-empty', {}, 'Nothing')));
-    }))].filter(Boolean));
-}
-
-function toggleChip(label, on, onclick, mark) {
-  return h('button.chip.toggle', { 'aria-pressed': on ? 'true' : 'false', onclick }, mark, label);
-}
-
-function calItem(it, sprigInfo) {
-  const hasEnd = it.end && it.layer !== 'jobs' && new Date(it.end) > new Date(it.start);
-  const when = it.all_day ? 'All day' : clock(it.start) + (hasEnd ? '–' + clock(it.end) : '');
-  const s = it.sprig ? sprigInfo(it.sprig) : null;
-  const meta = [];
-  if (it.layer === 'events') meta.push(h('span', {}, it.calendar + (it.shared ? ' · shared' : '')), it.location && h('span', {}, it.location));
-  if (it.layer === 'jobs') meta.push(h('span', {}, s?.name || it.sprig), h('span.badge.' + it.status, {}, it.status));
-  if (it.layer === 'outputs') {
-    meta.push(h('span', {}, 'Added by ' + (s?.name || it.sprig) + (it.shared ? ' · household' : '')));
-    if (it.source_url) meta.push(h('a', { href: it.source_url, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), it.source_label || 'Source'));
-    else if (it.source_label) meta.push(h('span', {}, 'From ' + it.source_label));
-    if (it.removable) meta.push(h('button.ag-remove', { type: 'button', 'aria-label': `Remove ${it.title} from the calendar`, onclick: async (e) => {
-      const btn = e.currentTarget; btn.disabled = true;
-      try {
-        await api('/api/calendar/outputs/' + it.event_id, { method: 'DELETE' });
-        toast('Removed. It’s in the trail: put it back from the dashboard’s Changes.'); renderMain();
-      } catch (ex) { btn.disabled = false; toast('Couldn’t remove it: ' + ex.message); }
-    } }, 'Remove'));
-  }
-  return h('div.ag-item.' + it.layer, { style: { '--c': s?.color || 'var(--accent)' } },
-    h('span.ag-time', {}, when),
-    s ? orb({ ...s, color: s.color || 'var(--accent)' }, 26) : h('span.ag-dot', { 'aria-hidden': 'true' }),
-    h('div.ag-body', {}, h('b', {}, it.title || '(no title)'), h('div.ag-meta', {}, meta), it.details && h('p', {}, it.details)));
-}
-
-function calendarSources() {
-  const list = h('div.cal-list', {}, h('p.d-empty', {}, 'Loading…'));
-  const load = async () => {
-    try {
-      const res = await api('/api/calendars');
-      list.replaceChildren(...(res.calendars.length ? res.calendars.map((c) => h('div.cal-src', {},
-        h('div', {}, h('b', {}, c.name), h('small', {}, `${{ caldav: 'CalDAV', mcp: 'Through an integration' }[c.kind] || 'Calendar feed'}${c.shared ? ' · shared with the household' : ''}${c.mine ? '' : ' · someone else’s'}`),
-          c.last_error && h('small.err', {}, c.last_error)),
-        c.mine && h('button.chip', { onclick: async () => {
-          if (!confirm(`Disconnect ${c.name}? Thicket forgets its address and password.`)) return;
-          try { await api('/api/calendars/' + c.id, { method: 'DELETE' }); toast('Disconnected'); load(); renderMain(); } catch (e) { toast(e.message); }
-        } }, 'Disconnect'))) : [h('div.cal-empty', {},
-          h('p.d-empty', {}, 'No calendars connected yet. Connect yours to see your days next to what your sprigs plan, and give a sprig the calendar to plan around them.'),
-          h('button.chip', { type: 'button', onclick: () => { add.open = true; name.focus(); } }, 'Connect your calendar'))]));
-    } catch (e) { list.replaceChildren(h('p.d-empty', {}, 'Couldn’t load your calendars: ' + e.message)); }
-  };
-  load();
-  const [nameL, name] = field('Name', { placeholder: 'Work', required: true, maxlength: 60 });
-  const admin = ['owner', 'admin'].includes(S.me && S.me.user && S.me.user.role);
-  const kind = h('select.field', { 'aria-label': 'Kind' }, h('option', { value: 'ics' }, 'Calendar feed (ICS or webcal link)'), h('option', { value: 'caldav' }, 'CalDAV (Nextcloud, Fastmail, iCloud)'),
-    admin && h('option', { value: 'mcp' }, 'Through an integration (an MCP calendar server)'));
-  const [urlL, url] = field('Address', { placeholder: 'https://… or webcal://…', required: true, autocomplete: 'off', spellcheck: 'false' });
-  const [userL, user] = field('Username', { autocomplete: 'off' });
-  const [pwL, pw] = field('Password (an app password works best)', { type: 'password', autocomplete: 'new-password' });
-  const dav = h('div.cal-dav', { hidden: true }, userL, pwL);
-  const [intL, integration] = field('Integration (as connected, e.g. gcal)', { autocomplete: 'off', spellcheck: 'false' });
-  const [toolL, tool] = field('Its read-only tool that lists events', { placeholder: 'list_events', autocomplete: 'off', spellcheck: 'false' });
-  const preset = h('select.field', { 'aria-label': 'Result shape' }, h('option', { value: 'google' }, 'Google Calendar'), h('option', { value: 'outlook' }, 'Outlook (Microsoft Graph)'),
-    h('option', { value: '' }, 'Other (common field names)'));
-  const viaMCP = h('div.cal-dav', { hidden: true }, intL, toolL, h('label.field-label', {}, 'Result shape', preset));
-  kind.onchange = () => {
-    dav.hidden = kind.value !== 'caldav'; viaMCP.hidden = kind.value !== 'mcp'; urlL.hidden = kind.value === 'mcp';
-    url.required = kind.value !== 'mcp'; integration.required = tool.required = kind.value === 'mcp';
-  };
-  const shared = h('input', { type: 'checkbox' });
-  const err = h('p.err', { role: 'alert' });
-  const btn = h('button.btn', { type: 'submit' }, 'Connect');
-  const form = h('form.cal-form', { onsubmit: async (e) => {
-    e.preventDefault(); err.textContent = ''; btn.disabled = true; btn.textContent = 'Checking it loads…';
-    try {
-      const body = { name: name.value.trim(), kind: kind.value, url: url.value.trim(), username: user.value.trim(), password: pw.value, shared: shared.checked };
-      if (kind.value === 'mcp') body.mcp = { integration: integration.value.trim(), tool: tool.value.trim(), preset: preset.value };
-      await api('/api/calendars', { method: 'POST', body });
-      form.reset(); kind.onchange(); toast('Connected'); load(); renderMain();
-    } catch (ex) { err.textContent = ex.message; }
-    btn.disabled = false; btn.textContent = 'Connect';
-  } }, nameL, h('label.field-label', {}, 'Kind', kind), urlL, dav, viaMCP,
-  h('label.check', {}, shared, 'Share with the household'), err, btn,
-  h('p.d-empty', {}, 'Read-only: Thicket never changes your calendars. The address and password are stored encrypted.'));
-  const add = h('details.cal-add', {}, h('summary', {}, 'Connect a calendar'), form);
-  return h('section.cal-sources', {}, h('div.section-title', {}, h('h2', {}, 'Connected calendars')), list, add);
-}
-
-// --- settings: a dialog with sections down the side ---
-
-// The household settings each section holds. Anything not named here is
+// The settings each section holds. Anything not named here is
 // under Advanced.
 const SETTING_SECTIONS = {
   ai: ['model', 'fallback_model', 'cheap_model'],
-  spending: ['budget.daily_usd', 'budget.monthly_usd', 'budget.ask_above_usd', 'budget.kid_monthly_usd', 'model_usd_per_mtok_in', 'model_usd_per_mtok_out'],
-  behaviour: ['auto_route', 'consistency_check', 'checkin_days', 'history_tokens'],
+  spending: ['budget.daily_usd', 'budget.monthly_usd', 'budget.ask_above_usd', 'model_usd_per_mtok_in', 'model_usd_per_mtok_out'],
+  homelab: ['homelab.autofix'],
+  behaviour: ['consistency_check', 'checkin_days', 'history_tokens'],
   web: ['web_search', 'search_url', 'pdf_engine', 'document_chars'],
   voice: ['local_voice', 'transcribe_model', 'transcribe_url', 'speech_url', 'speech_model', 'speech_voice', 'speech_usd_per_1k_chars'],
 };
+
 const SETTING_LABELS = {
   model: 'Main model', fallback_model: 'Fallback model', cheap_model: 'Small model', model_url: 'Model server',
   'budget.daily_usd': 'Daily cap (USD)', 'budget.monthly_usd': 'Monthly cap (USD)', 'budget.ask_above_usd': 'Ask before spending more than (USD)',
-  'budget.kid_monthly_usd': 'A new kid sprig’s monthly cap (USD)', model_usd_per_mtok_in: 'Price per million prompt tokens (USD)', model_usd_per_mtok_out: 'Price per million reply tokens (USD)',
-  auto_route: 'Pick who answers automatically', consistency_check: 'Personality check', checkin_days: 'Check in after quiet days', history_tokens: 'Conversation history (tokens)',
+  model_usd_per_mtok_in: 'Price per million prompt tokens (USD)', model_usd_per_mtok_out: 'Price per million reply tokens (USD)',
+  'homelab.autofix': 'Fix problems on its own', consistency_check: 'Personality check', checkin_days: 'Check in after quiet days', history_tokens: 'Conversation history (tokens)',
   web_search: 'Web search', search_url: 'SearXNG address', pdf_engine: 'PDF reader', document_chars: 'PDF text kept (characters)',
   local_voice: 'Use the voice plugin', transcribe_model: 'Transcription model', transcribe_url: 'Transcription server', speech_url: 'Speech server',
   speech_model: 'Speech model', speech_voice: 'Voice', speech_usd_per_1k_chars: 'Speech price per 1,000 characters (USD)',
-  timezone: 'Household timezone', backup_dir: 'Backup folder', backup_schedule: 'Backup schedule', backup_keep: 'Backups kept',
+  timezone: 'Default timezone', backup_dir: 'Backup folder', backup_schedule: 'Backup schedule', backup_keep: 'Backups kept',
   'digest.day': 'Weekly digest day', 'digest.time': 'Weekly digest time',
-  'limits.tool_calls_per_minute': 'Tool calls per minute, per sprig', 'limits.actions_per_hour': 'Actions per hour, per sprig', 'limits.integration_calls_per_minute': 'Calls per minute, per connector',
+  'limits.tool_calls_per_minute': 'Tool calls per minute', 'limits.actions_per_hour': 'Actions per hour without asking', 'limits.integration_calls_per_minute': 'Calls per minute, per connector',
 };
+
 const upFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function settingRow(s) {
@@ -1486,7 +1263,7 @@ function settingRow(s) {
       Object.assign(cached, s);
       input.value = s.value; reset.hidden = !s.changed; dirty();
       toast(`${SETTING_LABELS[s.name] || s.name} saved.`);
-      if (s.name.startsWith('budget.')) refreshMe().then(renderSidebar).catch(() => {});
+      if (s.name.startsWith('budget.')) refreshMe().then(renderChrome).catch(() => {});
     } catch (e) { err.textContent = e.message; }
     save.disabled = reset.disabled = false;
   };
@@ -1496,10 +1273,9 @@ function settingRow(s) {
     h('div.set-input', {}, input, save, reset));
 }
 
-// --- providers: where models run ---
-
 // Shown before "More providers", along with any that have a key.
 const PROVIDERS_FIRST = ['openrouter', 'anthropic', 'openai', 'gemini', 'xai', 'mistral', 'local'];
+
 // Settings whose value is a model id on the provider in use.
 const MODEL_PICKS = ['model', 'fallback_model', 'cheap_model'];
 
@@ -1553,7 +1329,7 @@ function providerList(onChange) {
   const change = (items) => {
     st.items = items; st.draw();
     onChange();
-    refreshMe().then(renderSidebar).catch(() => {});
+    refreshMe().then(renderChrome).catch(() => {});
   };
   st.draw = () => {
     const rank = (p) => (p.status === 'in_use' ? 0 : p.status === 'ready' ? 1 : 2);
@@ -1572,7 +1348,7 @@ function providerList(onChange) {
   load();
   return h('section.set-group', {},
     h('div.section-title', {}, h('h2', {}, 'Providers'), h('button.linkish.quiet', { type: 'button', onclick: load }, 'Check again')),
-    h('p.d-empty', {}, 'Where your sprigs’ models run. One is in use at a time; keys you add for the others are kept, so you can switch back.'),
+    h('p.d-empty', {}, 'Where Patch’s models run. One is in use at a time; keys you add for the others are kept, so you can switch back.'),
     card);
 }
 
@@ -1610,7 +1386,7 @@ function aiSection(st) {
   // A provider switch changes the models and their list.
   return [providerList(() => { st.reload(); rows.reload(); loadIds(); }),
     h('section.set-group', {}, h('div.section-title', {}, h('h2', {}, 'Models')),
-      h('p.d-empty', {}, 'Which of the provider’s models your sprigs think with. Pick from its list or type an id.'), rows), ids];
+      h('p.d-empty', {}, 'Which of the provider’s models Patch thinks with. Pick from its list or type an id.'), rows), ids];
 }
 
 // browserSection: what's kept in this browser only.
@@ -1627,8 +1403,9 @@ function browserSection() {
   drawNote();
   return h('div.set-group', {},
     h('div.set-row', {}, h('div.set-text', {}, h('b', {}, 'Theme'), h('small', {}, 'Light, dark, or whatever your system uses.')), seg),
-    h('div.set-row', {}, h('div.set-text', {}, h('b', {}, 'Notifications'), h('small', {}, 'Tell me when a sprig messages me while Thicket is in the background.')), note),
-    h('p.d-empty', {}, 'These are saved in this browser, not in your account.'));
+    h('div.set-row', {}, h('div.set-text', {}, h('b', {}, 'Notifications'), h('small', {}, 'Tell me when Patch messages me while Thicket is in the background.')), note),
+    h('div.set-row', {}, h('div.set-text', {}, h('b', {}, 'Sign out'), h('small', {}, 'End this session in this browser.')), h('button.chip', { type: 'button', onclick: signOut }, 'Sign out')),
+    h('p.d-empty', {}, 'Theme and notifications are saved in this browser, not in your account.'));
 }
 
 // settingsSections lists what the signed-in person may see, in order.
@@ -1637,15 +1414,16 @@ function settingsSections(st) {
   const placed = new Set(Object.values(SETTING_SECTIONS).flat());
   const rows = (id) => () => settingRows(st.all, named(SETTING_SECTIONS[id]));
   return [
-    admin && { id: 'ai', group: 'Household', icon: 'brain', name: 'AI', sub: 'Where models run, and which ones', body: () => aiSection(st) },
-    admin && { id: 'spending', group: 'Household', icon: 'coin', name: 'Spending', sub: 'Caps on what models may cost. 0 means no cap.', body: rows('spending') },
-    admin && { id: 'behaviour', group: 'Household', icon: 'leaf', name: 'Behaviour', sub: 'How sprigs answer and keep in touch', body: rows('behaviour') },
-    admin && { id: 'web', group: 'Household', icon: 'search', name: 'Web and documents', sub: 'Searching the web and reading PDFs', body: rows('web') },
-    admin && { id: 'voice', group: 'Household', icon: 'mic', name: 'Voice', sub: 'Hearing voice messages and reading replies aloud', body: rows('voice') },
-    admin && { id: 'connectors', group: 'Household', icon: 'link', name: 'Connectors', sub: 'Tools from MCP servers you run or point at', body: connectorList },
-    admin && st.advanced && { id: 'advanced', group: 'Household', icon: 'sliders', name: 'Advanced', sub: 'Backups, limits and everything else', body: () => settingRows(st.all, (all) => all.filter((s) => !placed.has(s.name))) },
+    admin && { id: 'homelab', group: 'Patch', icon: 'server', name: 'Homelab', sub: 'What Patch may do on its own', body: () => [rows('homelab')(), h('p.d-empty.pad', {}, 'Recoveries are capped at 3 per container, guest or app an hour; after that Patch stops and tells you. Anything that isn’t a start, restart or redeploy always asks first. Patch reaches you on Discord (or wherever you last talked) when it acts or something needs you.')] },
+    admin && { id: 'ai', group: 'Patch', icon: 'brain', name: 'AI', sub: 'Where models run, and which ones', body: () => aiSection(st) },
+    admin && { id: 'spending', group: 'Patch', icon: 'coin', name: 'Spending', sub: 'Caps on what models may cost. 0 means no cap.', body: rows('spending') },
+    admin && { id: 'behaviour', group: 'Patch', icon: 'leaf', name: 'Behaviour', sub: 'How Patch answers and keeps in touch', body: rows('behaviour') },
+    admin && { id: 'web', group: 'Patch', icon: 'search', name: 'Web and documents', sub: 'Searching the web and reading PDFs', body: rows('web') },
+    admin && { id: 'voice', group: 'Patch', icon: 'mic', name: 'Voice', sub: 'Hearing voice messages and reading replies aloud', body: rows('voice') },
+    admin && { id: 'connectors', group: 'Patch', icon: 'link', name: 'Connectors', sub: 'Tools from MCP servers you run or point at', body: connectorList },
+    admin && st.advanced && { id: 'advanced', group: 'Patch', icon: 'sliders', name: 'Advanced', sub: 'Backups, limits and everything else', body: () => settingRows(st.all, (all) => all.filter((s) => !placed.has(s.name))) },
     { id: 'account', group: 'You', icon: 'users', name: 'Your account', sub: 'Name, timezone, password and sessions', body: accountSection },
-    { id: 'browser', group: 'This browser', icon: 'sun', name: 'Appearance', sub: 'Theme and notifications', body: browserSection },
+    { id: 'browser', group: 'This browser', icon: 'sun', name: 'Appearance', sub: 'Theme, notifications and sign-out', body: browserSection },
   ].filter(Boolean);
 }
 
@@ -1710,7 +1488,8 @@ function openSettings(want) {
 }
 
 function connectorList() {
-  const hostName = hostSprig()?.name || 'Patch';
+  const hostName = S.bot?.name || 'Patch';
+  const askHost = (text) => { document.querySelector('.sheet.settings')?.remove(); ask(text); };
   const list = h('div.cal-list', {}, h('p.d-empty', {}, 'Loading…'));
   const load = async () => {
     try {
@@ -1720,10 +1499,10 @@ function connectorList() {
         return h('div.cal-src', {},
           h('div', {}, h('b', {}, c.name), h('small', {}, c.target),
             h('small' + (ok ? '' : '.err'), {}, upFirst(c.status)),
-            h('small', {}, c.used_by.length ? 'Used by ' + c.used_by.join(', ') : `No sprig can use it yet. ${hostName} gives them access.`)),
-          h('button.chip', { title: `Ask ${hostName} which sprigs may use it`, onclick: () => askHost(`${hostName}, give access to the ${c.name} connector to `) }, c.used_by.length ? 'Change access' : 'Give access'),
+            h('small', {}, c.used_by.length ? 'Patch can use it' : `Patch can’t use it yet. Ask ${hostName} to turn it on.`)),
+          !c.used_by.length && h('button.chip', { onclick: () => askHost(`${hostName}, give yourself access to the ${c.name} connector`) }, 'Turn on'),
           h('button.chip', { onclick: async () => {
-            if (!confirm(`Remove ${c.name}? Sprigs lose its tools.`)) return;
+            if (!confirm(`Remove ${c.name}? Patch loses its tools.`)) return;
             try { await api('/api/integrations/' + encodeURIComponent(c.name), { method: 'DELETE' }); toast('Removed'); load(); } catch (e) { toast(e.message); }
           } }, 'Remove'));
       }) : [h('p.d-empty', {}, 'No connectors yet.')]));
@@ -1743,7 +1522,7 @@ function connectorList() {
     } catch (ex) { err.textContent = upFirst(ex.message); }
     btn.disabled = false; btn.textContent = 'Connect';
   } }, nameL, h('small.hint', {}, 'Lowercase letters, digits and underscores.'), urlL, tokL, err, btn,
-  h('p.d-empty', {}, 'The token is stored encrypted and never shown to a model. A new connector’s tools are off for every sprig until you give one access.'));
+  h('p.d-empty', {}, 'The token is stored encrypted and never shown to a model. A new connector’s tools stay off until you turn them on.'));
   const signIn = h('div.cal-src', {},
     h('div', {}, h('b', {}, 'A service you sign in to'), h('small', {}, `Notion, Linear, Sentry and the like have no token to paste. ${hostName} sends you a sign-in link in chat.`)),
     h('button.chip.primary', { onclick: () => askHost(`${hostName}, can you connect `) }, `Ask ${hostName}`));
@@ -1751,126 +1530,18 @@ function connectorList() {
     h('details.cal-add', {}, h('summary', {}, 'Add a connector by address'), form), signIn);
 }
 
-// --- kid chats ---
-
-function renderKidChats(kid) {
-  const names = kid.kids.map((k) => k.name).join(', ');
-  const feed = h('div.kid-feed', {}, h('p.d-empty', {}, 'Loading…'));
-  const el = h('section.view', { 'aria-label': `${kid.name}’s chats` },
-    viewHead(`${kid.name}’s chats`, `With ${names} · read only`, orb(kid, 38)),
-    h('div.view-scroll', {}, h('div.view-inner', {},
-      h('div.kid-note', {}, icon('shield'), h('p', {}, `You set up ${kid.name}, so you can read every chat. You won’t get routine notifications, only a safety alert if something worrying comes up. ${names} can’t delete these messages.`)),
-      kidAccess(kid),
-      h('div.section-title', {}, h('h2', {}, `What ${kid.name} remembers`), h('small', {}, `Stays between ${names} and ${kid.name}`)),
-      memoryPanel({ sprig: kid.id, kid }),
-      h('div.section-title', {}, h('h2', {}, 'Chats')), feed)));
-  loadKidChats(kid, feed, 0, []);
-  return el;
-}
-
-async function loadKidChats(kid, feed, before, shown) {
-  const session = S.session;
-  let res;
-  try { res = await api(`/api/kid-sprigs/${encodeURIComponent(kid.id)}/chats${before ? '?before=' + before : ''}`); }
-  catch (e) { if (session === S.session) feed.replaceChildren(h('p.d-empty', {}, 'Couldn’t load the chats: ' + e.message)); return; }
-  if (session !== S.session || !feed.isConnected) return;
-  const all = [...res.messages.slice().reverse(), ...shown]; // oldest first
-  const kidName = (id) => kid.kids.find((k) => k.id === id)?.name || 'Kid';
-  const nodes = [];
-  let day = '';
-  for (const m of all) {
-    const d = dayLabel(new Date(m.at));
-    if (d !== day) { day = d; nodes.push(h('div.day', {}, h('span', {}, d))); }
-    const mine = m.role === 'user';
-    nodes.push(h('div.kid-msg' + (mine ? '.kid' : '.sprig'), {},
-      h('div.kid-who', {}, mine ? kidName(m.kid_id) : (S.sprigs.get(m.sprig)?.name || (m.sprig === kid.id ? kid.name : m.sprig)), h('span', {}, clock(m.at))),
-      h('div.kid-text', { html: mine ? null : md(m.content) }, mine ? m.content : null)));
-  }
-  feed.replaceChildren(...[
-    res.more && h('button.chip.load-older', { onclick: () => loadKidChats(kid, feed, Math.min(...all.map((m) => m.id)), all) }, 'Load older'),
-    ...(nodes.length ? nodes : [h('p.d-empty', {}, `No chats with ${kid.name} yet.`)])].filter(Boolean));
-}
-
-function kidAccess(kid) {
-  const box = h('section.kid-access');
-  const render = () => {
-    const tools = kid.tools || [];
-    const allow = kid.allow || [];
-    const toolInput = h('input.field', { placeholder: 'web, or mcp:<integration>/<tool>', 'aria-label': 'Tool to approve', spellcheck: 'false' });
-    const err = h('p.err', { role: 'alert' });
-    const change = async (body) => {
-      err.textContent = '';
-      try {
-        const r = await api(`/api/kid-sprigs/${encodeURIComponent(kid.id)}/access`, { method: 'PATCH', body });
-        kid.tools = r.tools || []; kid.allow = r.allow || [];
-        render(); toast('Saved. It’s in the trail, and you can undo it from the dashboard.');
-      } catch (e) { err.textContent = e.message; }
-    };
-    box.replaceChildren(
-      h('div.section-title', {}, h('h2', {}, `What ${kid.name} may use`), h('small', {}, 'Chat only; it never changes anything')),
-      h('div.tags', {}, tools.length ? tools.map((t) => h('span.chip.file', {}, t,
-        h('button', { type: 'button', 'aria-label': 'Remove ' + t, onclick: () => change({ remove_tools: [t] }) }, icon('x')))) : h('span.d-empty', {}, 'No tools: just chat.')),
-      h('form.kid-add', { onsubmit: (e) => { e.preventDefault(); if (toolInput.value.trim()) change({ add_tools: [toolInput.value.trim()] }); } },
-        toolInput, h('button.chip.primary', { type: 'submit' }, 'Approve tool')),
-      h('div.kid-allow', {},
-        [['family_memory', 'Family memory', 'what family sprigs know about the household'], ['calendar', 'Calendar', 'shared household events only'], ['voice', 'Voice', 'it may answer out loud']].map(([k, label, hint]) => {
-          const on = allow.includes(k);
-          return h('label.check', {}, h('input', { type: 'checkbox', checked: on, onchange: () => change(on ? { remove_allow: [k] } : { add_allow: [k] }) }),
-            h('span', {}, h('b', {}, label), ' ', h('small', {}, hint)));
-        })),
-      kidLimits(kid),
-      err);
-  };
-  render();
-  return box;
-}
-
-// kidLimits is when, and how much, a kid may chat with their kid sprig.
-function kidLimits(kid) {
-  const l = kid.limits || {};
-  const [hoursL, hours] = field('Chat hours', { placeholder: '07:00-20:00', value: l.hours || '', spellcheck: 'false' });
-  const [nightL, night] = field('Not after, on school nights', { placeholder: '20:00', value: l.school_nights || '', spellcheck: 'false' });
-  const [minL, mins] = field('Minutes a day', { type: 'number', min: 0, max: 1440, value: l.daily_minutes || '' });
-  const [msgL, msgs] = field('Messages a day', { type: 'number', min: 0, max: 1000, value: l.daily_messages || '' });
-  const err = h('p.err', { role: 'alert' });
-  return h('form.kid-limits', { onsubmit: async (e) => {
-    e.preventDefault(); err.textContent = '';
-    const body = { hours: hours.value.trim(), school_nights: night.value.trim(), daily_minutes: +mins.value || 0, daily_messages: +msgs.value || 0 };
-    try {
-      const r = await api(`/api/kid-sprigs/${encodeURIComponent(kid.id)}/limits`, { method: 'PUT', body });
-      kid.limits = r.limits; toast('Saved. It’s in the trail, and you can undo it from the dashboard.');
-    } catch (ex) { err.textContent = ex.message; }
-  } }, h('div.section-title', {}, h('h2', {}, 'Time limits'), h('small', {}, `In ${kid.kids.map((x) => x.name).join(' and ')}’s timezone; empty means no limit`)),
-  hoursL, nightL, minL, msgL, err, h('button.chip.primary', { type: 'submit' }, 'Save limits'));
-}
-
-// --- memory ---
+// ---------- memory ----------
 
 // Relationship kinds first: they're the point of this screen.
 const REL_KINDS = ['tone', 'likes', 'dislikes', 'inside_joke', 'shared_history'];
+
 const FACT_KINDS = ['fact', 'preference', 'person', 'project', 'context'];
+
 const KIND_LABELS = { tone: 'How to talk to me', likes: 'Likes', dislikes: 'Dislikes', inside_joke: 'In-joke', shared_history: 'Shared moment',
   fact: 'Fact', preference: 'Preference', person: 'Person', project: 'Project', context: 'For now', followup: 'Follow-up' };
 
-function memoryRows() {
-  return [h('div.sb-label', {}, 'You'), viewRow('memory', 'Memory', 'What sprigs remember, and how things are going', icon('memory'))];
-}
-
-function renderMemory() {
-  const sprig = S.memSprig || '';
-  const el = h('section.view', { 'aria-label': 'Memory' },
-    viewHead('Memory', 'What your sprigs remember, and how things are going with each', h('span.view-mark', { 'aria-hidden': 'true' }, icon('memory'))),
-    h('div.view-scroll', {}, h('div.view-inner', {},
-      h('div.chips.left', { role: 'group', 'aria-label': 'Sprig' },
-        toggleChip('All sprigs', !sprig, () => { S.memSprig = ''; renderMain(); }),
-        S.order.map((id) => { const s = S.sprigs.get(id); return toggleChip(s.name, sprig === id, () => { S.memSprig = id; renderMain(); }, orb(s, 18)); })),
-      memoryPanel({ sprig }))));
-  return el;
-}
-
 // memoryPanel lists memories, relationship apart from facts, each one
-// editable, lockable, undoable and deletable. opts.kid: a kid sprig's
-// memory, for its parent.
+// editable, lockable, undoable and deletable.
 function memoryPanel(opts) {
   const box = h('div.mem-panel', {}, h('p.d-empty', {}, 'Loading…'));
   const q = opts.sprig ? '?sprig=' + encodeURIComponent(opts.sprig) : '';
@@ -1892,8 +1563,8 @@ function memoryPanel(opts) {
         : h('p.d-empty', {}, 'Nothing yet.'));
     box.replaceChildren(
       section('Relationship', 'How to be with you: tone, what lands, what annoys', res.relationship,
-        (who) => (who ? 'With ' + who : 'Every sprig')),
-      section('Facts', 'What they know about you', res.facts, (who) => (who ? 'Just with ' + who : 'Shared with every sprig')),
+        (who) => (who ? 'With ' + who : 'General')),
+      section('Facts', 'What Patch knows about your lab and you', res.facts, (who) => (who ? 'With ' + who : 'The lab and you')),
       memoryAdd(opts, load));
   };
   load();
@@ -1938,180 +1609,10 @@ function memoryItem(m, reload) {
   return item;
 }
 
-function memoryAdd(opts, reload) {
-  const sprigs = opts.kid ? [] : S.order.map((id) => S.sprigs.get(id));
-  // Relationship kinds are with one sprig: offered for a kid sprig, or
-  // once a sprig is picked; "every sprig" takes facts only.
-  const kindsFor = () => (opts.kid || sprig.value ? [...REL_KINDS, ...FACT_KINDS] : FACT_KINDS);
-  const fillKinds = () => {
-    const was = kind.value;
-    const kinds = kindsFor();
-    kind.replaceChildren(...kinds.map((k) => h('option', { value: k, selected: k === was }, KIND_LABELS[k])));
-    if (!kinds.includes(was)) kind.value = kinds[0];
-  };
-  const sprig = !opts.kid && h('select.field.mem-kind', { 'aria-label': 'With', onchange: () => fillKinds() },
-    h('option', { value: '' }, 'Every sprig (facts only)'),
-    sprigs.map((s) => h('option', { value: s.id, selected: s.id === opts.sprig }, s.name)));
-  const person = opts.kid && opts.kid.kids.length > 1 && h('select.field.mem-kind', { 'aria-label': 'About' }, opts.kid.kids.map((k) => h('option', { value: k.id }, k.name)));
-  const kind = h('select.field.mem-kind', { 'aria-label': 'Kind' });
-  fillKinds();
-  const input = h('textarea.field.mem-input', { rows: 2, maxlength: 300, required: true, placeholder: 'Prefers short answers, no emoji.', 'aria-label': 'Memory' });
-  const err = h('p.err', { role: 'alert' });
-  const form = h('form.mem-edit', { onsubmit: async (e) => {
-    e.preventDefault(); err.textContent = '';
-    try {
-      await api('/api/memories', { method: 'POST', body: { sprig: opts.kid ? opts.kid.id : sprig.value, kind: kind.value, content: input.value.trim(), person: person ? Number(person.value) : 0 } });
-      toast('Added. Sprigs use it from their next reply.'); reload();
-    } catch (ex) { err.textContent = ex.message; }
-  } }, input, h('div.mem-actions', {}, sprig, person, kind, h('button.chip.primary', { type: 'submit' }, 'Add')), err,
-  h('p.d-empty', {}, 'How to talk to me, likes, dislikes, in-jokes and shared moments are relationship memory: they’re with one sprig. What you write here is kept as you said it.'));
-  return h('details.cal-add', {}, h('summary', {}, 'Add a memory'), form);
-}
-
-// ---------- panes ----------
-
-function paneMeta(chat) {
-  if (isRoom(chat)) return { name: 'Everyone', sub: `${S.order.length} sprigs · address one by name`, color: 'var(--accent)' };
-  const s = S.sprigs.get(sprigOf(chat));
-  return { name: s.name, sub: s.role, color: s.color, s };
-}
-
-function buildPane(chat) {
-  const meta = paneMeta(chat);
-  const el = h('section.pane', { style: { '--c': meta.color }, 'aria-label': `Chat with ${meta.name}`, onfocusin: () => focusPane(chat), onpointerdown: () => focusPane(chat) },
-    h('header.pane-head', {},
-      h('button.icon-btn.back', { 'aria-label': 'Back', onclick: goHome }, icon('back')),
-      meta.s ? orb(meta.s, 38, { dot: true }) : cluster(),
-      h('div.title', {}, h('b', {}, meta.name), h('small', {}, meta.sub)),
-      h('div.actions', {},
-        h('button.icon-btn', { title: 'Details', 'aria-label': 'Toggle details', onclick: () => { focusPane(chat); toggleDetails(); } }, icon('info')),
-        h('button.icon-btn.act-close', { title: 'Close pane', 'aria-label': 'Close pane', onclick: (e) => { e.stopPropagation(); closePane(chat); } }, icon('close')))),
-    markField('band', 'pane-field', true, () => isTyping(chat)),
-    h('div.feed', {}, h('div.feed-inner')),
-    composer(chat));
-  paneEls.set(chat, el);
-  return el;
-}
-
-function focusPane(chat) {
-  const i = S.panes.indexOf(chat);
-  if (i < 0 || i === S.focus) return;
-  S.focus = i;
-  paneEls.forEach((el, c) => el.classList.toggle('focused', c === chat));
-  persistLayout();
-  renderDetails();
-}
-
-function updatePaneHead(chat) {
-  const el = paneEls.get(chat);
-  if (!el) return;
-  const small = el.querySelector('.title small');
-  const meta = paneMeta(chat);
-  const typing = isTyping(chat);
-  small.textContent = typing ? (meta.s ? meta.s.name : 'Someone') + ' is typing…' : meta.sub;
-  small.classList.toggle('typing', typing);
-  el.querySelector('.act-close').style.display = S.panes.length > 1 ? '' : 'none';
-}
-
-function suggestions(chat) {
-  if (isRoom(chat)) return S.order.slice(0, 3).map((id) => `${S.sprigs.get(id).name}, what can you help me with?`);
-  const s = S.sprigs.get(sprigOf(chat));
-  const out = ['What can you help me with?', 'What do you remember about me?'];
-  if (s.host) out.push('Introduce me to everyone');
-  if (s.abilities.includes('Schedules routines')) out.push('Set up a morning summary');
-  return out;
-}
-
-function renderFeed(chat, animateId, forceBottom) {
-  const el = paneEls.get(chat);
-  if (!el) return;
-  const feed = el.querySelector('.feed');
-  const inner = feed.querySelector('.feed-inner');
-  const c = S.chats.get(chat);
-  const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120;
-  const meta = paneMeta(chat);
-  const kids = [];
-
-  if (c?.error && !c.loaded) {
-    // No automatic retry: a persistent failure must not loop.
-    inner.replaceChildren(h('div.hello', { role: 'alert' },
-      h('h2', {}, 'Couldn’t load this chat'), h('p', {}, c.error),
-      h('div.chips', { style: { 'margin-top': '10px' } }, h('button.chip.primary', {
-        onclick: () => { c.error = ''; renderFeed(chat); },
-      }, 'Try again'))));
-    return;
-  }
-  if (!c || !c.loaded) {
-    if (!c?.loading) loadChat(chat).then(() => renderFeed(chat, null, true));
-    inner.replaceChildren(h('div.hello', {}, h('div.boot-orb')));
-    return;
-  }
-  if (c.more) {
-    kids.push(h('button.load-more', {
-      onclick: async () => {
-        const before = feed.scrollHeight;
-        await loadChat(chat, { older: true });
-        renderFeed(chat);
-        feed.scrollTop = feed.scrollHeight - before;
-      },
-    }, 'Load earlier messages'));
-  }
-  if (c.messages.length === 0) {
-    kids.push(h('div.hello', {},
-      meta.s ? orb(meta.s, 84) : markField('disc', 'glyph'),
-      h('h2', {}, meta.s ? `Say hi to ${meta.s.name}` : 'Everyone’s here'),
-      h('p', {}, meta.s ? meta.s.role : 'Start a message with a sprig’s name to choose who answers. Otherwise whoever spoke last picks it up.'),
-      h('div.chips', { style: { 'margin-top': '10px' } }, suggestions(chat).map((t) => h('button.chip', { onclick: () => send(chat, t) }, t)))));
-  }
-  let prev = null, lastDay = '';
-  for (const m of c.messages) {
-    const d = new Date(m.at);
-    const day = d.toDateString();
-    if (day !== lastDay) { kids.push(h('div.day', {}, dayLabel(d))); lastDay = day; prev = null; }
-    const cont = prev && prev.role === m.role && prev.character === m.character && (d - new Date(prev.at)) < 5 * 60_000;
-    kids.push(messageEl(m, cont, m.id === animateId));
-    prev = m;
-  }
-  if (isTyping(chat)) {
-    const last = c.messages[c.messages.length - 1];
-    const who = meta.s || S.sprigs.get(last?.role === 'assistant' ? last.character : S.order[0]);
-    kids.push(h('div.typing-row', { 'aria-label': 'typing' }, orb(who, 30), h('div.dots', {}, h('i'), h('i'), h('i'))));
-  }
-  inner.replaceChildren(...kids);
-  if (!animateId) inner.querySelectorAll('.msg').forEach((n) => { n.style.animation = 'none'; });
-  if (nearBottom || forceBottom) feed.scrollTop = feed.scrollHeight;
-  renderApproval(chat);
-}
-
-function messageEl(m, cont, animate) {
-  const actions = !m.pending && !m.failed && m.id > 0 && h('span.msg-actions', {},
-    h('button.msg-act' + (m.pinned ? '.on' : ''), {
-      title: m.pinned ? 'Unpin' : 'Pin: keep it in view for the rest of this conversation',
-      'aria-label': m.pinned ? 'Unpin message' : 'Pin message', 'aria-pressed': m.pinned ? 'true' : 'false',
-      onclick: () => togglePin(m),
-    }, icon('pin')),
-    h('button.msg-act', { title: 'Remember: keep it as a memory, for good', 'aria-label': 'Remember this message', onclick: () => rememberMessage(m) }, icon('brain')),
-    h('button.msg-act', { title: 'Delete: remove it here and from what sprigs remember of this conversation', 'aria-label': 'Delete message', onclick: () => deleteMessage(m) }, icon('trash')));
-  const pinMark = m.pinned && h('span.pin-mark', { title: 'Pinned for this conversation' }, icon('pin'));
-  if (m.role === 'user') {
-    const retry = m.failed && h('button', { class: 'stamp', style: { opacity: 1, color: 'var(--err)' }, onclick: () => { const c = S.chats.get(m.chat); c.messages = c.messages.filter((x) => x !== m); send(m.chat, m.text ?? m.content, m.files || []); } }, `Not sent (${m.failed}). Tap to retry`);
-    return h('div.msg.user' + (cont ? '.cont' : '') + (m.pending ? '.pending' : '') + (m.failed ? '.failed' : '') + (m.pinned ? '.pinned' : ''), {},
-      h('div.stack', {}, h('div.bubble', { html: md(m.content) }), retry || h('span.stamp', {}, actions, pinMark, m.pending ? 'Sending…' : clock(m.at))));
-  }
-  // m.name is set when the speaker isn't (yet) in the roster: a preview.
-  const s = S.sprigs.get(m.character) || { name: m.name || m.character || 'Thicket', color: '#7c8cff' };
-  const el = h('div.msg' + (cont ? '.cont' : '') + (m.pinned ? '.pinned' : ''), { style: { '--c': s.color } },
-    orb(s, 30),
-    h('div.stack', {}, h('span.who', {}, s.name), h('div.bubble', { html: md(m.content) }),
-      m.audio && voicePlayer(m, s),
-      h('span.stamp', {}, clock(m.at), pinMark, actions)));
-  if (!animate) el.style.animation = 'none';
-  return el;
-}
-
 // Players are kept by message id, so a new message re-rendering the feed
 // doesn't cut off one that's playing.
 const players = new Map();
+
 function voicePlayer(m, s) {
   let el = players.get(m.id);
   if (!el) {
@@ -2156,87 +1657,8 @@ async function deleteMessage(m) {
   } catch (e) { toast('Couldn’t delete it: ' + e.message); }
 }
 
-// Approvals: Thicket asks with "Reply **approve** or **deny**"; offer the
-// two answers as buttons.
-function renderApproval(chat) {
-  const el = paneEls.get(chat);
-  const slot = el?.querySelector('.approval-slot');
-  if (!slot) return;
-  const c = S.chats.get(chat);
-  const last = c?.messages[c.messages.length - 1];
-  const waiting = last && last.role === 'assistant' && /Reply \*\*approve\*\* or \*\*deny\*\*/.test(last.content);
-  slot.replaceChildren(...(waiting ? [h('div.chips', {},
-    h('button.chip.primary', { onclick: () => send(chat, 'approve') }, icon('check'), 'Approve'),
-    h('button.chip', { onclick: () => send(chat, 'deny') }, icon('x'), 'Deny'))] : []));
-}
-
-function composer(chat, opts = {}) {
-  const room = isRoom(chat);
-  const meta = room ? null : S.sprigs.get(sprigOf(chat));
-  const ta = h('textarea', {
-    rows: 1,
-    placeholder: opts.placeholder || (room ? 'Message everyone' : `Message ${meta.name}`),
-    'aria-label': 'Message',
-    enterkeyhint: 'send',
-  });
-  ta.value = S.drafts.get(chat) || '';
-  let files = [];
-  const btn = h('button.send', { type: 'submit', 'aria-label': 'Send', disabled: !ta.value.trim() }, icon('send'));
-  const tray = h('div.tray');
-  const showFiles = () => {
-    tray.replaceChildren(...files.map((f) => h('span.chip.file', {}, fileLine(f),
-      h('button', { type: 'button', 'aria-label': 'Remove ' + f.name, onclick: () => { files = files.filter((x) => x !== f); showFiles(); grow(); } }, icon('x')))));
-  };
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; btn.disabled = !ta.value.trim() && !files.length; };
-  ta.addEventListener('input', () => { S.drafts.set(chat, ta.value); grow(); });
-  const submit = async () => {
-    const text = ta.value;
-    const sending = files;
-    if (!text.trim() && !sending.length) return;
-    ta.value = ''; S.drafts.delete(chat); files = []; showFiles(); grow();
-    if (opts.home) {
-      await openChat(chat);
-    }
-    send(chat, text, sending);
-  };
-  const addFiles = (list) => {
-    const room = MAX_FILES - files.length;
-    const add = [...list].slice(0, Math.max(room, 0));
-    if (list.length > add.length) toast(`Up to ${MAX_FILES} files per message`);
-    files = files.concat(add); showFiles(); grow(); ta.focus();
-  };
-  const picker = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*,audio/*,.pdf,.txt,.md,.csv,.json,.log', onchange: () => { addFiles(picker.files); picker.value = ''; } });
-  const attach = h('button.tool', { type: 'button', 'aria-label': 'Attach files', title: 'Attach files', onclick: () => picker.click() }, icon('clip'));
-  const mic = canRecord() && recorder(() => ta, (f) => { files = files.concat(f); submit(); });
-  ta.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !MOBILE.matches) { e.preventDefault(); submit(); }
-  });
-  queueMicrotask(grow);
-  const pick = room && h('div.chips', {}, S.order.map((id) => {
-    const s = S.sprigs.get(id);
-    return h('button.chip', {
-      type: 'button', title: `Ask ${s.name}`,
-      onclick: () => {
-        // Swap any sprig name already at the start; picking it again clears it.
-        const m = ta.value.match(/^\s*([\w-]+),\s*/);
-        const named = m && S.order.find((x) => S.sprigs.get(x).name.toLowerCase() === m[1].toLowerCase());
-        const rest = named ? ta.value.slice(m[0].length) : ta.value;
-        ta.value = named === id ? rest : `${s.name}, ${rest}`;
-        S.drafts.set(chat, ta.value); grow(); ta.focus();
-      },
-    }, orb(s, 18), s.name);
-  }));
-  return h('form.composer', { onsubmit: (e) => { e.preventDefault(); submit(); } },
-    h('div.composer-inner', {},
-      h('div.approval-slot'),
-      pick,
-      tray,
-      h('div.box', { ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); } },
-        picker, attach, ta, mic, btn),
-      h('div.hint', {}, 'Enter to send · Shift+Enter for a new line')));
-}
-
 const MAX_FILES = 8;
+
 const MAX_RECORDING_MS = 5 * 60 * 1000;
 
 function canRecord() {
@@ -2289,7 +1711,6 @@ function recorder(textarea, done) {
   return btn;
 }
 
-// ---------- details ----------
 
 // cronText reads the common cron shapes aloud; anything else stays as is.
 function cronText(spec) {
@@ -2309,75 +1730,175 @@ function cronText(spec) {
   return when ? `${when} at ${at}` : spec;
 }
 
-function renderDetails() {
-  const el = $main?.querySelector('.details');
-  if (!el) return;
-  const chat = S.panes[S.focus];
-  if (!chat) return;
-  const head = h('div.details-head', {}, h('span', {}, 'Details'),
-    h('button.icon-btn', { 'aria-label': 'Close details', onclick: () => toggleDetails(false) }, icon('close')));
+// memoryAdd adds a memory, as said: a fact about the lab or the person,
+// or how Patch should talk to them.
+function memoryAdd(opts, reload) {
+  const kinds = [...FACT_KINDS, ...REL_KINDS];
+  const kind = h('select.field.mem-kind', { 'aria-label': 'Kind' }, kinds.map((k) => h('option', { value: k }, KIND_LABELS[k] || k)));
+  const input = h('textarea.field.mem-input', { rows: 2, maxlength: 300, required: true, placeholder: 'The NAS is a TrueNAS box with 4x8 TB in RAIDZ1. Jellyfin matters most.', 'aria-label': 'Memory' });
+  const err = h('p.err', { role: 'alert' });
+  const form = h('form.mem-edit', { onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = '';
+    try {
+      await api('/api/memories', { method: 'POST', body: { sprig: REL_KINDS.includes(kind.value) ? opts.sprig : '', kind: kind.value, content: input.value.trim(), person: 0 } });
+      toast(`Added. ${S.bot?.name || 'Patch'} uses it from the next reply.`); reload();
+    } catch (ex) { err.textContent = ex.message; }
+  } }, input, h('div.mem-actions', {}, kind, h('button.chip.primary', { type: 'submit' }, 'Add')), err,
+  h('p.d-empty', {}, 'What you write here is kept as you said it: the automatic memory review never changes it.'));
+  return h('details.cal-add', {}, h('summary', {}, 'Add a memory'), form);
+}
 
-  if (isRoom(chat)) {
-    el.replaceChildren(head, h('div.details-scroll', {},
-      h('div.profile', {}, markField('disc', 'glyph'),
-        h('h3', {}, 'Everyone'), h('p', {}, 'A shared room. Start with a name (“Pip, …”) and that sprig answers; otherwise whoever spoke last picks it up. Sprigs can hand you over to each other.')),
-      h('div.stats', {},
-        h('div.stat', {}, h('b', {}, String(S.order.length)), h('small', {}, 'sprigs')),
-        h('div.stat', {}, h('b', {}, String(S.me.shared_memories || 0)), h('small', {}, 'shared memories'))),
-      h('div.d-section', {}, h('h4', {}, 'In this room'), h('div.d-list', {}, S.order.map((id) => {
-        const s = S.sprigs.get(id);
-        return h('button.d-item', { style: { width: '100%', 'text-align': 'left' }, onclick: () => openChat(chatOf(id)) },
-          orb(s, 26), h('div.txt', {}, h('b', {}, s.name), h('small', {}, s.role)));
-      })))));
-    return;
+// ---------- boot ----------
+
+async function boot() {
+  if (location.pathname === '/login') return showLogin();
+  if (location.pathname === '/invite') return showInvite();
+  try {
+    await refreshMe();
+  } catch (e) {
+    if (e.status === 401) return showSignedOut();
+    return showGate('Thicket isn’t answering', 'Couldn’t reach the server (' + e.message + '). It may be restarting.', h('button.btn', { onclick: () => location.reload() }, 'Try again'));
   }
+  if (location.pathname !== '/') history.replaceState(null, '', '/');
+  if (MOBILE.matches && S.panel === 'chat' && !load('thicket.panel.set', false)) S.panel = '';
+  renderShell();
+  connect();
+  loadLab();
+  loadChat(S.chat).then(() => renderFeed(S.chat, null, true));
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 
-  const s = S.sprigs.get(sprigOf(chat));
-  // Routines and today's message count change on their own, so the cached
-  // copy is shown while a fresh one loads once it's a minute old.
-  if (!S.routines.has(s.id)) { S.routines.set(s.id, undefined); loadRoutines(s.id); }
-  else if (Date.now() - (S.detailsAt.get(s.id) || 0) > 60000) loadRoutines(s.id);
-  const routines = S.routines.get(s.id);
-  const routineList = routines === undefined ? h('div.d-empty', {}, 'Loading…')
-    : routines === null ? h('div.d-empty', {}, 'Couldn’t load routines.')
-      : routines.length === 0 ? h('div.d-empty', {}, s.abilities.includes('Schedules routines') ? `No routines yet. Try “every weekday at 8, summarise my day”.` : `${s.name} doesn’t run routines.`)
-        : h('div.d-list', {}, routines.map((r) => {
-          const st = !r.enabled ? 'idle' : r.last_status === 'error' || r.last_status === 'missed' ? 'err' : r.last_status ? 'ok' : 'idle';
-          const label = !r.enabled ? 'Paused' : r.last_status ? `${{ ok: 'Ran', empty: 'Nothing to report', error: 'Failed', missed: 'Missed', running: 'Running' }[r.last_status] || r.last_status}${r.last_run_at ? ' ' + relTime(r.last_run_at) : ''}` : 'Not run yet';
-          return h('div.d-item', {}, h('span.ico.' + st, {}, icon(st === 'ok' ? 'check' : st === 'err' ? 'x' : 'clock')),
-            h('div.txt', {}, h('b', {}, r.name), h('small', { title: r.schedule }, `${cronText(r.schedule)} · ${label}`)));
-        }));
+async function refreshMe() {
+  const session = S.session;
+  const me = await api('/api/me');
+  if (session !== S.session) throw new Error('signed out');
+  S.me = me;
+  S.status = me.status || {};
+  S.sprigs = new Map(me.sprigs.map((s) => [s.id, s]));
+  S.bot = me.sprigs.find((s) => s.host) || me.sprigs[0] || null;
+  S.chat = S.bot ? `${me.user.id}.${S.bot.id}` : '';
+  S.latest = new Map((me.latest || []).map((m) => [m.chat, m]));
+}
 
-  const initiative = [];
-  if (s.follow_ups) initiative.push('Follows up on things you mention');
-  if (s.check_ins) initiative.push('Checks in after a quiet spell');
-  if (s.quiet_hours) initiative.push('Quiet hours ' + s.quiet_hours);
-  const pro = S.proactive.get(s.id);
-  if (pro) {
-    initiative.push(`Unprompted messages today: ${pro.sent_today} of ${pro.daily_messages}`);
-    for (const m of pro.held || []) {
-      initiative.push(`Held: ${m.title} from ${clock(m.at)} (${m.reason === 'budget' ? 'daily limit reached' : 'quiet hours'})`);
-    }
-  } else if (s.daily_messages) {
-    initiative.push(`Up to ${s.daily_messages} unprompted messages a day`);
+// renderChrome refreshes what shows the account's state: the stage and
+// the control bar.
+function renderChrome() {
+  renderStageChrome();
+  renderBar();
+}
+
+// ---------- live events ----------
+
+let es, wasDown = false, downTimer;
+function connect() {
+  es?.close();
+  es = new EventSource('/api/events');
+  es.onopen = () => {
+    clearTimeout(downTimer);
+    if (wasDown) { wasDown = false; S.online = true; resync(); }
+  };
+  es.onerror = () => {
+    wasDown = true;
+    clearTimeout(downTimer);
+    downTimer = setTimeout(async () => {
+      S.online = false; renderChrome();
+      try { await api('/api/me'); } catch (e) { if (e.status === 401) endSession(); }
+    }, 4000);
+  };
+  es.onmessage = (e) => {
+    let ev; try { ev = JSON.parse(e.data); } catch { return; }
+    if (ev.chat && ev.chat !== S.chat) return; // only Patch's chat lives here
+    if (ev.type === 'message') onMessage(ev.chat, ev.message);
+    else if (ev.type === 'typing') onTyping(ev.chat);
+    else if (ev.type === 'deleted') onDeleted(ev.chat, ev.id);
+    else if (ev.type === 'sprigs') onRoster();
+    else if (ev.type === 'audio') onAudio(ev.chat, ev.id);
+  };
+}
+
+let rosterTimer;
+function onRoster() {
+  clearTimeout(rosterTimer);
+  rosterTimer = setTimeout(async () => {
+    try { await refreshMe(); } catch { return; }
+    renderShell();
+  }, 300);
+}
+
+async function resync() {
+  try { await refreshMe(); } catch { return; }
+  await loadChat(S.chat, { fresh: true });
+  if (S.me) { renderShell(); loadLab(); }
+}
+
+function onMessage(chat, m) {
+  const c = S.chats.get(chat);
+  // Keep it even while the chat's first load (or a retry) is in flight:
+  // loadChat merges what arrived here with its snapshot by id.
+  if (c && !c.messages.some((x) => x.id === m.id)) {
+    // Replace the optimistic copy of our own message if it's still there.
+    const i = m.role === 'user' ? c.messages.findIndex((x) => x.pending && x.content === m.content) : -1;
+    if (i >= 0) c.messages.splice(i, 1, m); else c.messages.push(m);
   }
+  if (m.role === 'assistant') {
+    S.typing.delete(chat);
+    notify(chat, m);
+    speak(m);
+    S.detailsAt.delete(S.bot?.id);
+    // What Patch says often follows a change in the lab: look again soon.
+    if (Date.now() - S.labAt > 10_000) setTimeout(loadLab, 1500);
+  }
+  S.latest.set(chat, m);
+  if (S.panel === 'chat' && document.visibilityState === 'visible') markRead(chat);
+  renderFeed(chat, m.id);
+}
 
-  el.replaceChildren(head, h('div.details-scroll', {},
-    h('div.profile', { style: { '--c': s.color } }, orb(s, 76),
-      h('h3', {}, s.name), s.full_name !== s.name && h('small', {}, s.full_name), h('p', {}, s.role), s.catchphrase && h('q', {}, s.catchphrase)),
-    h('div.stats', {},
-      h('div.stat', {}, h('b', {}, String(s.memories)), h('small', {}, 'own memories')),
-      h('div.stat', {}, h('b', {}, String(S.me.shared_memories || 0)), h('small', {}, 'shared with all'))),
-    s.traits.length > 0 && h('div.d-section', {}, h('h4', {}, 'Personality'), h('div.tags', {}, s.traits.map((t) => h('span.tag.c', { style: { '--c': s.color } }, t)))),
-    h('div.d-section', {}, h('h4', {}, 'Routines'), routineList),
-    initiative.length > 0 && h('div.d-section', {}, h('h4', {}, 'Initiative'), h('div.d-list', {}, initiative.map((t) => h('div.d-item', {}, h('span.ico.idle', {}, icon('clock')), h('div.txt', {}, h('small', { style: { color: 'var(--text-2)', 'font-size': '13px' } }, t)))))),
-    s.speaks && s.speaks !== 'never' && h('div.d-section', {}, h('h4', {}, 'Voice'),
-      h('p.d-empty', {}, s.speaks === 'always' ? `${s.name} answers out loud, with the text too.` : `Send ${s.name} a voice message and you get one back, with the text too.`),
-      h('div.chips', { role: 'group', 'aria-label': 'How it speaks to you' }, [['full', 'Read it all'], ['brief', 'Short version'], ['off', 'Text only']].map(([k, label]) =>
-        h('button.chip' + (s.voice_mode === k ? '.primary' : ''), { 'aria-pressed': s.voice_mode === k ? 'true' : 'false', onclick: () => setVoiceMode(s, k) }, label)))),
-    s.abilities.length > 0 && h('div.d-section', {}, h('h4', {}, 'Abilities'), h('div.tags', {}, s.abilities.map((t) => h('span.tag', {}, t)))),
-    h('div.d-section', {}, h('h4', {}, 'Tip'), h('p.d-empty', {}, `Ask ${s.name} “what do you remember about me?” or say “forget that” any time.`),
-      h('button.chip', { onclick: () => { S.memSprig = s.id; openView('memory'); } }, `See and change what ${s.name} remembers`))));
+function onTyping(chat) {
+  S.typing.set(chat, Date.now());
+  renderFeed(chat);
+  wakeTile();
+  setTimeout(() => { if (Date.now() - (S.typing.get(chat) || 0) >= TYPING_MS) { S.typing.delete(chat); renderFeed(chat); } }, TYPING_MS + 50);
+}
+
+function onDeleted(chat, id) {
+  const c = S.chats.get(chat);
+  if (c) c.messages = c.messages.filter((m) => m.id !== id);
+  S.audio.get(chat)?.delete(id);
+  renderFeed(chat);
+}
+
+function notify(chat, m) {
+  if (document.visibilityState === 'visible') return;
+  if (!('Notification' in window) || Notification.permission !== 'granted' || !load('thicket.notify', false)) return;
+  try {
+    const n = new Notification(S.bot?.name || 'Thicket', { body: plain(m.content).slice(0, 180), tag: chat, icon: '/app/icon-192.png' });
+    // In the desktop app, thicketDesktop brings a hidden window back.
+    n.onclick = () => { window.thicketDesktop?.show(); window.focus(); if (S.panel !== 'chat') setPanel('chat'); n.close(); };
+  } catch { /* some platforms only allow notifications from the service worker */ }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.me) {
+    if (S.panel === 'chat') markRead(S.chat);
+    if (Date.now() - S.labAt > LAB_EVERY) loadLab();
+    renderChrome();
+  }
+});
+
+// endSession drops everything the signed-in account loaded and shows the
+// signed-out screen. Used for sign-out and for a session that expired or
+// was revoked. Requests still in flight compare S.session before writing
+// anything, so a late response can't bring the account's data back.
+function endSession() {
+  document.querySelector('.sheet.settings')?.remove(); // it shows the account that just ended
+  es?.close();
+  clearTimeout(downTimer);
+  S.session++;
+  S.me = null; S.bot = null; S.chat = ''; S.lab = null;
+  [S.sprigs, S.chats, S.audio, S.typing, S.routines, S.proactive, S.detailsAt, S.drafts, S.latest].forEach((m) => m.clear());
+  $stage = $panel = $bar = null;
+  if (tile.canvas) { tile.ro?.disconnect(); tile.canvas = null; }
+  showSignedOut();
 }
 
 // ---------- keyboard ----------
@@ -2385,26 +1906,26 @@ function renderDetails() {
 document.addEventListener('keydown', (e) => {
   // The shortcuts act on what's behind an open dialog, so they wait.
   if (!S.me || document.querySelector('.sheet')) return;
+  const typing = /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement?.tagName);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
-    if (MOBILE.matches && S.panes.length) goHome();
-    $sidebar?.querySelector('input')?.focus();
-  } else if (e.key === 'Escape' && S.details && window.matchMedia('(max-width: 1100px)').matches) {
-    toggleDetails(false);
+    $bar?.querySelector('textarea')?.focus();
+  } else if (e.key === 'Escape' && S.panel) {
+    setPanel(S.panel);
+  } else if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const p = { c: 'chat', l: 'lab', r: 'routines', m: 'memory' }[e.key];
+    if (p) { e.preventDefault(); setPanel(p); }
   }
 });
 
-MOBILE.addEventListener('change', () => {
-  if (MOBILE.matches && S.panes.length > 1) { S.panes = [S.panes[S.focus]]; S.focus = 0; }
-  if (S.me) renderShell();
-});
+MOBILE.addEventListener('change', () => { if (S.me) renderShell(); });
 
-// Once a minute: the sidebar, and open details (they refetch once a minute
-// old, so held messages going out and a new day show up while they stay open).
+// Once a minute: the stage's counters, the lab, and open routines.
 setInterval(() => {
   if (!S.me || document.visibilityState !== 'visible') return;
-  renderSidebar();
-  if (S.details) renderDetails();
-}, 60_000);
+  if (Date.now() - S.labAt >= LAB_EVERY) loadLab();
+  renderChrome();
+  if (S.panel === 'routines') renderPanel();
+}, 30_000);
 
 boot();

@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -349,4 +350,59 @@ func (n *truenas) system(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{"hostname": info.Hostname, "version": info.Version, "uptime": (time.Duration(info.Uptime) * time.Second).String()}, nil
+}
+
+// tnApp is one TrueNAS app (25.04+: Docker-based apps).
+type tnApp struct {
+	Name             string `json:"name"`
+	State            string `json:"state"` // RUNNING, DEPLOYING, STOPPED, STOPPING, CRASHED
+	Version          string `json:"version"`
+	HumanVersion     string `json:"human_version"`
+	UpgradeAvailable bool   `json:"upgrade_available"`
+	CustomApp        bool   `json:"custom_app"`
+}
+
+func (n *truenas) apps(ctx context.Context) ([]tnApp, error) {
+	var as []tnApp
+	err := n.session(ctx, func(call func(string, []any, any) error) error { return call("app.query", nil, &as) })
+	sort.Slice(as, func(i, j int) bool { return as[i].Name < as[j].Name })
+	return as, err
+}
+
+func appView(a tnApp) map[string]any {
+	m := map[string]any{"app": a.Name, "state": strings.ToLower(a.State), "version": a.HumanVersion}
+	if a.UpgradeAvailable {
+		m["upgrade_available"] = true
+	}
+	if a.CustomApp {
+		m["custom"] = true
+	}
+	return m
+}
+
+var appNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
+
+// appAction starts, stops or redeploys an app. TrueNAS runs it as a job;
+// this returns once the job is accepted.
+func (n *truenas) appAction(ctx context.Context, name, action string) error {
+	switch action {
+	case "start", "stop", "redeploy":
+	default:
+		return errors.New("action must be start, stop or redeploy")
+	}
+	name = strings.TrimSpace(name)
+	if !appNameRE.MatchString(name) {
+		return fmt.Errorf("%q isn't an app name", name)
+	}
+	return n.session(ctx, func(call func(string, []any, any) error) error {
+		var found []tnApp
+		if err := call("app.query", []any{[]any{[]any{"name", "=", name}}}, &found); err != nil {
+			return err
+		}
+		if len(found) == 0 {
+			return fmt.Errorf("no TrueNAS app called %q", name)
+		}
+		var job any
+		return call("app."+action, []any{name}, &job)
+	})
 }
