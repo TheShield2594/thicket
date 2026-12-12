@@ -108,6 +108,12 @@ func (e *Engine) holdTainted(ctx context.Context, t *turn, tool *Tool, args json
 	if slices.Contains(t.taintedBy, agentSource) {
 		return true // an agent's words aren't the person's: nothing to check them against
 	}
+	if tool.Autofix {
+		// A bounded recovery (start or restart only, a few times an hour,
+		// enforced by the plugin): reading the lab's logs to decide on it
+		// is the point, so lab output doesn't hold it.
+		return false
+	}
 	key := tool.Name + "\x00" + string(args)
 	if v, ok := t.askedCache[key]; ok {
 		return !v

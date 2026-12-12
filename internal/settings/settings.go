@@ -60,6 +60,7 @@ var Known = []Key{
 	{"speech_model", "model that reads replies aloud (an OpenRouter speech model id, or the local speech server's model, e.g. kokoro)", "string"},
 	{"speech_voice", "voice sprigs speak in when their character file names none (e.g. alloy, or af_heart on Kokoro)", "string"},
 	{"speech_usd_per_1k_chars", "what OpenRouter speech costs per 1,000 characters read aloud, for the spend caps (a local speech server costs nothing)", "float"},
+	{"homelab.autofix", "let the bot fix common problems on its own and tell you after: start or restart a container, VM or TrueNAS app that should be running (at most 3 times an hour each); anything else still asks (true/false)", "bool"},
 	{"digest.day", "the day the host sends each adult the weekly digest (what each sprig did, what needs them, what it cost), in their own timezone: sunday to saturday, or off", "choice"},
 	{"digest.time", "the time of day the weekly digest goes out, in each adult's own timezone, as HH:MM (24-hour)", "clock"},
 }
@@ -124,6 +125,7 @@ func (s *Settings) defaults() map[string]string {
 		"budget.ask_above_usd":                "0.25",
 		"budget.kid_monthly_usd":              "1",
 		"consistency_check":                   "true",
+		"homelab.autofix":                     "true",
 		"auto_route":                          "false",
 		"checkin_days":                        "3",
 		"limits.tool_calls_per_minute":        "30",

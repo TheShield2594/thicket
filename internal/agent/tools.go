@@ -65,6 +65,9 @@ type Tool struct {
 	// drafts otherwise. It is called at draft level too, told to only
 	// draft, and is at draft until its owner sets it to act (levels.go).
 	GatesItself bool
+	// Autofix: one of Thicket's own plugins says this is a safe recovery
+	// the bot may run on its own while homelab.autofix is on.
+	Autofix bool
 	// Remote is an integration tool's own name (Name is the model-facing
 	// mcp_<server>__<tool>).
 	Remote string
@@ -159,6 +162,7 @@ func (e *Engine) toolsFor(ctx context.Context, t *turn) map[string]*Tool {
 				// Hints are honoured only from Thicket's own plugins.
 				GatesItself: own[st.Server] && !st.Tool.ReadOnly() && st.Tool.Hint(mcp.GatesItselfHint),
 				Trailed:     own[st.Server] && st.Tool.Hint(mcp.TrailedHint),
+				Autofix:     own[st.Server] && !st.Tool.ReadOnly() && st.Tool.Hint(mcp.AutofixHint),
 				Run: func(ctx context.Context, t *turn, args json.RawMessage) (string, error) {
 					// Checked again here, in code, for every way a call
 					// runs (straight away, approved, from a draft).

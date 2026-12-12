@@ -63,6 +63,9 @@ func (e *Engine) toolLevel(ctx context.Context, c *character.Character, tool *To
 	if tool.GatesItself {
 		return store.LevelDraft // it only drafts until its owner says it may act
 	}
+	if tool.Autofix && e.Settings != nil && e.Settings.Bool(ctx, "homelab.autofix") {
+		return store.LevelAct // a safe recovery: fixed now, reported after
+	}
 	if tool.Risky {
 		return store.LevelAsk
 	}
