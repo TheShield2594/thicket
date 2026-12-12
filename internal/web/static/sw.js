@@ -1,8 +1,8 @@
 // Thicket service worker: makes the app installable and keeps the shell
 // available offline. API calls and the event stream always go to the
 // network; nothing private is cached.
-const CACHE = 'thicket-shell-v1';
-const SHELL = ['/', '/app/app.css', '/app/app.js', '/app/theme.js', '/app/icon.svg', '/manifest.webmanifest'];
+const CACHE = 'thicket-shell-v2';
+const SHELL = ['/', '/app/app.css', '/app/app.js', '/app/theme.js', '/app/icon.svg', '/manifest.webmanifest', '/app/fonts/host-grotesk-latin.woff2', '/app/fonts/azeret-mono-latin.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

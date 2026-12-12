@@ -106,6 +106,146 @@ function icon(name, cls) {
   return s;
 }
 
+// ---------- mark field ----------
+// The app's one live surface: type marks on a 10x14 px grid, drawn on a
+// canvas. The field thickens and drifts faster while a sprig is working,
+// and holds still for people who ask for reduced motion.
+const MARKS = ' .·:-=+*#';
+const CELL_W = 10, CELL_H = 14;
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
+const fields = new Set();
+let fieldFrame = 0, fieldBusy = false;
+
+function anyWorking() {
+  for (const chat of S.typing.keys()) if (isTyping(chat)) return true;
+  return false;
+}
+
+// markField returns a canvas. shape is 'limb' (a planet's edge), 'band'
+// (thin strip, dense to the right) or 'disc'. keep marks a long-lived
+// canvas that is moved between renders rather than rebuilt.
+function markField(shape, cls, keep = false) {
+  const canvas = h('canvas.marks' + (cls ? '.' + cls : ''), { 'aria-hidden': 'true' });
+  const f = { canvas, shape, keep, w: 0, h: 0, energy: anyWorking() ? 1 : 0, t: (Math.random() * 1000) | 0, seen: false, drawn: 0 };
+  new ResizeObserver(() => { f.w = 0; drawField(f, performance.now()); }).observe(canvas);
+  fields.add(f);
+  wakeFields();
+  return canvas;
+}
+
+function hash(x, y) {
+  let n = (x * 374761393 + y * 668265263) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function density(f, x, y, W, H, t) {
+  const n = 0.6 * noise(x / 7 + t, y / 5 - t * 0.6) + 0.4 * noise(x / 2.3 - t * 1.7, y / 1.9 + t);
+  const e = f.energy;
+  if (f.shape === 'band') {
+    const from = 0.42 - 0.22 * e;
+    const ramp = Math.max(0, (x / W - from) / (1 - from));
+    return ramp * ramp * (0.35 + 0.75 * n) * (0.75 + 0.5 * e);
+  }
+  // Distance from a large circle whose edge sweeps through the field.
+  const px = x * CELL_W, py = y * CELL_H, pw = W * CELL_W, ph = H * CELL_H;
+  const disc = f.shape === 'disc';
+  const wide = !disc && pw > ph * 1.4;
+  // Tall fields get a limb down the left; wide ones an arc across the top.
+  const R = disc ? Math.min(pw, ph) * 0.4 : wide ? ph * 2.05 : Math.max(ph * 0.56, pw * 1.1);
+  const cx = disc ? pw * 0.5 : wide ? pw * 0.72 : pw * 0.16 + R;
+  const cy = disc ? ph * 0.5 : wide ? ph * 2.4 : ph * 0.5;
+  const r = Math.hypot(px - cx, py - cy) / R;
+  const rim = Math.exp(-(((r - 1) / (disc ? 0.07 : wide ? 0.03 : 0.018)) ** 2));
+  // Inside the body: a dense, even dither. Outside: bright drifting mass
+  // close to the edge, thinning out with distance.
+  const inside = r < 1 ? 0.12 + 0.62 * n * (0.45 + 0.55 * r) : 0;
+  const out = r - 1;
+  const mass = r >= 1 && !disc ? Math.max(0, n * 1.25 - out * (wide ? 1.6 : 2.4) - 0.1) : 0;
+  return (inside + mass) * (0.85 + 0.5 * e) + rim;
+}
+
+function drawField(f, now) {
+  const c = f.canvas;
+  if (!c.isConnected) return;
+  const rect = c.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (!f.w || f.cw !== rect.width || f.ch !== rect.height) {
+    f.cw = rect.width; f.ch = rect.height;
+    c.width = Math.round(rect.width * dpr); c.height = Math.round(rect.height * dpr);
+    f.w = Math.ceil(rect.width / CELL_W); f.h = Math.ceil(rect.height / CELL_H);
+  }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, rect.width, rect.height);
+  g.fillStyle = getComputedStyle(c).color;
+  g.font = '500 11px "Azeret Mono", ui-monospace, monospace';
+  g.textBaseline = 'top';
+  const t = f.t / 1000;
+  const top = MARKS.length - 1;
+  for (let y = 0; y < f.h; y++) {
+    for (let x = 0; x < f.w; x++) {
+      const d = Math.min(1, density(f, x, y, f.w, f.h, t));
+      const k = Math.round(d * top);
+      if (k <= 0) continue;
+      g.globalAlpha = 0.3 + 0.7 * d;
+      g.fillText(MARKS[k], x * CELL_W + 2, y * CELL_H + 1);
+    }
+  }
+  g.globalAlpha = 1;
+  f.drawn = now;
+}
+
+function wakeFields() {
+  if (!fieldFrame) fieldFrame = requestAnimationFrame(tickFields);
+}
+
+function tickFields(now) {
+  fieldFrame = 0;
+  const working = anyWorking();
+  if (working !== fieldBusy) {
+    fieldBusy = working;
+    document.querySelectorAll('[data-work-state]').forEach((el) => {
+      el.textContent = working ? 'working' : 'watching';
+      el.classList.toggle('on', working);
+    });
+  }
+  let live = 0;
+  for (const f of fields) {
+    if (!f.canvas.isConnected) {
+      // A canvas that was shown once and has left the page for good goes;
+      // kept ones (sidebar, home) come back on the next render.
+      if (f.seen && !f.keep) fields.delete(f);
+      continue;
+    }
+    f.seen = true;
+    live++;
+    const target = working ? 1 : 0;
+    if (REDUCED.matches) {
+      if (f.energy !== target || !f.drawn) { f.energy = target; drawField(f, now); }
+      continue;
+    }
+    f.energy += (target - f.energy) * 0.08;
+    const fps = 4 + 8 * f.energy;
+    if (now - f.drawn < 1000 / fps) continue;
+    f.t += (now - (f.drawn || now)) * (0.06 + 0.5 * f.energy);
+    drawField(f, now);
+  }
+  if (live && !document.hidden) wakeFields();
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeFields(); });
+REDUCED.addEventListener?.('change', () => { fields.forEach((f) => { f.drawn = 0; }); wakeFields(); });
+document.fonts?.load('500 11px "Azeret Mono"').then(() => fields.forEach((f) => { f.drawn = 0; })).catch(() => {});
+
 async function api(path, opts = {}) {
   const init = { method: opts.method || 'GET', credentials: 'same-origin', headers: { 'X-Thicket': '1' } };
   if (opts.body instanceof FormData) {
@@ -257,7 +397,7 @@ async function boot() {
 function showGate(title, text, ...rest) {
   $app.className = '';
   $app.replaceChildren(h('div.gate', {}, h('div.gate-card', {},
-    h('div.hero-orb', { 'aria-hidden': 'true' }), h('h1', {}, title), text && h('p', {}, text), ...rest)));
+    markField('limb', 'gate-field'), h('h1', {}, title), text && h('p', {}, text), ...rest)));
 }
 
 function showLogin() {
@@ -279,7 +419,7 @@ function showLogin() {
   }, 'Continue');
   // A button press (not the page load) redeems the link, so link
   // previews in chat apps can't use it up.
-  showGate('Welcome to Thicket', 'Your sprigs are ready when you are.', btn, err);
+  showGate('Welcome to Thicket', 'Your homelab bot is ready when you are.', btn, err);
   btn.focus();
 }
 
@@ -790,6 +930,7 @@ function cycleTheme() {
 function setTheme(next) {
   if (next === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
   try { if (next === 'auto') localStorage.removeItem('thicket.theme'); else localStorage.setItem('thicket.theme', next); } catch { /* ignore */ }
+  fields.forEach((f) => { f.drawn = 0; });
   renderSidebar();
   toast({ auto: 'Theme follows your system', dark: 'Dark theme', light: 'Light theme' }[next]);
 }
@@ -917,13 +1058,15 @@ function renderSidebar() {
   const had = $sidebar.querySelector('input');
   const refocus = had && document.activeElement === had ? had.selectionStart : null;
 
-  $sidebar.replaceChildren(
+  // replaceChildren would print a skipped (false or null) region as text.
+  $sidebar.replaceChildren(...[
     h('div.sb-head', {},
-      h('div.brand', {}, h('span.brand-mark', {}, icon('leaf')), 'Thicket'),
+      h('div.brand', {}, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Thicket'),
       h('button.icon-btn', { title: 'Home', 'aria-label': 'Home', 'aria-pressed': S.panes.length === 0 ? 'true' : 'false', onclick: goHome }, icon('home')),
       h('button.icon-btn', { title: 'Theme', 'aria-label': 'Change theme', onclick: cycleTheme }, icon(theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'auto'))),
+    hostStrip(),
     h('label.search', {}, icon('search'), search, h('kbd', {}, '⌘K')),
-    !q && h('div.strip', { role: 'list', 'aria-label': 'Quick open' }, S.order.map((id) => {
+    !q && S.order.length > 1 && h('div.strip', { role: 'list', 'aria-label': 'Quick open' }, S.order.map((id) => {
       const s = S.sprigs.get(id);
       return h('button', { role: 'listitem', title: s.role, onclick: () => openChat(chatOf(id)) }, orb(s, 46), h('span', {}, s.name));
     })),
@@ -941,7 +1084,8 @@ function renderSidebar() {
         h('button.who', { title: 'Your account: name, timezone, password and sessions', onclick: () => openSettings('account') }, h('b', {}, u.name || 'You'), h('small', {}, { owner: 'Owner', admin: 'Admin', kid: 'Kid' }[u.role] || 'Member')),
         h('button.icon-btn', { title: S.me.settings ? 'Settings: models, spending, connectors and your account' : 'Settings: your account and this browser', 'aria-label': 'Settings', onclick: () => openSettings() }, icon('sliders')),
         h('button.icon-btn', { title: 'Notifications', 'aria-label': 'Toggle notifications', 'aria-pressed': load('thicket.notify', false) ? 'true' : 'false', onclick: toggleNotify }, icon('bell')),
-        h('button.icon-btn', { title: 'Sign out', 'aria-label': 'Sign out', onclick: signOut }, icon('out')))));
+        h('button.icon-btn', { title: 'Sign out', 'aria-label': 'Sign out', onclick: signOut }, icon('out')))),
+  ].filter(Boolean));
   if (refocus !== null) { search.focus(); search.setSelectionRange(refocus, refocus); }
 }
 
@@ -1012,38 +1156,70 @@ function setupIdeas() {
   const admin = u.role === 'owner' || u.role === 'admin';
   const n = host.name;
   const ideas = [
-    admin && !S.status.model_key && ['key', 'Add a model key', 'Sprigs can’t think without one. Paste it in the chat.', askKey],
-    ['leaf', 'Bring on a new sprig', 'A helper with its own job, voice and memory.', () => askHost(`${n}, I’d like to bring on a new sprig to help with `)],
-    ['calendar', 'Schedule a routine', 'A morning summary, a weekly nudge, a reminder.', () => askHost(`${n}, can you set up a routine that `)],
+    admin && !S.status.model_key && ['key', 'Add a model key', `${n} can’t think without one. Paste it in the chat.`, askKey],
+    ['search', 'Check on the lab', 'Containers, guests, pools and alerts, in one look.', () => askHost(`${n}, how’s the lab looking? `)],
+    ['bell', 'Watch something', 'A container, a disk, a backup job: told when it changes.', () => askHost(`${n}, keep an eye on `)],
+    ['sliders', 'Find an improvement', 'One change worth making this week, with the why.', () => askHost(`${n}, what would you improve first in my lab? `)],
+    ['calendar', 'Schedule a routine', 'A weekly review, a morning summary, a reminder.', () => askHost(`${n}, can you set up a routine that `)],
     admin && ['split', 'Connect a service', 'Home Assistant, Notion, Linear and other tools.', () => askHost(`${n}, can you connect `)],
-    S.me.settings && ['sliders', 'Models and spending', 'Change them yourself in Settings.', () => openSettings('ai')],
   ].filter(Boolean);
   return [
-    h('div.section-title', {}, h('h2', {}, `Set things up with ${n}`), h('small', {}, `Setup happens in chat: pick one and finish the sentence`)),
+    h('div.section-title', {}, h('h2', {}, `Start with ${n}`), h('small', {}, 'Each one starts a sentence for you to finish')),
     h('div.ideas', {}, ideas.map(([ic, title, sub, go]) => h('button.idea', { onclick: go }, h('span.view-mark', { 'aria-hidden': 'true' }, icon(ic)), h('div', {}, h('b', {}, title), h('small', {}, sub))))),
   ];
 }
 
+// The host's strip at the top of the sidebar: its name, whether it's
+// working, and the mark field. The canvas is kept across renders.
+let stripField, homeField;
+function workState() {
+  const on = anyWorking();
+  return h('span.work-state' + (on ? '.on' : ''), { 'data-work-state': '' }, on ? 'working' : 'watching');
+}
+
+function hostStrip() {
+  const host = hostSprig();
+  if (!host || S.me.user.role === 'kid') return null;
+  stripField ||= markField('band', 'strip-field', true);
+  return h('button.host-strip', { title: `Open your chat with ${host.name}`, onclick: () => openChat(chatOf(host.id)) },
+    stripField, h('span.strip-text', {}, h('b', {}, host.name), workState()));
+}
+
 function renderHome() {
   const host = S.sprigs.get(S.order[0]);
-  const cards = S.order.map((id) => {
+  const others = S.order.length > 1;
+  const cards = others && S.order.map((id) => {
     const s = S.sprigs.get(id);
     const last = S.latest.get(chatOf(id));
-    return h('button.card', { style: { '--c': s.color }, onclick: (e) => openChat(chatOf(id), { split: e.shiftKey }) },
-      h('div.head', {}, orb(s, 44, { dot: true }), h('div', {}, h('b', {}, s.name), h('small', {}, last ? 'Last spoke ' + relTime(last.at) : s.host ? 'Your host' : 'Say hello'))),
+    return h('button.card', { onclick: (e) => openChat(chatOf(id), { split: e.shiftKey }) },
+      h('div.head', {}, orb(s, 40, { dot: true }), h('div', {}, h('b', {}, s.name), h('small', {}, last ? 'Last spoke ' + relTime(last.at) : s.host ? 'Your host' : 'Say hello'))),
       h('p', {}, s.role),
       h('div.foot', {},
-        s.traits.slice(0, 2).map((t) => h('span.tag.c', {}, t)),
-        s.memories > 0 && h('span.tag', {}, `${s.memories} memories`)));
+        s.traits.slice(0, 2).map((t) => h('span.tag', {}, t)),
+        s.memories > 0 && h('span.tag.num', {}, `${s.memories} memories`)));
   });
-  const box = composer(chatOf(ROOM), { home: true, placeholder: `Ask anything. Start with a name to pick who answers, e.g. “${host?.name || 'Patch'}, …”` });
+  const name = host?.name || 'Patch';
+  const box = composer(chatOf(ROOM), { home: true, placeholder: others ? `Ask anything. Start with a name to pick who answers, e.g. “${name}, …”` : `Ask ${name} anything about the lab` });
+  const last = host && S.latest.get(chatOf(host.id));
+  homeField ||= markField('limb', 'home-field', true);
+  const meta = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v));
   return h('section.home', {},
-    h('div.home-scroll', {}, h('div.home-inner', {},
-      h('div.hero', {}, h('div.hero-orb', { 'aria-hidden': 'true' }), h('h1', {}, greeting()), h('p', {}, 'Your sprigs remember you, follow up, and keep each other in the loop. Who would you like to talk to?')),
-      h('div.section-title', {}, h('h2', {}, 'Your sprigs'), h('small', {}, 'Shift-click to open side by side')),
-      h('div.cards', {}, cards),
-      setupIdeas())),
-    box);
+    h('div.home-main', {},
+      h('div.home-scroll', {}, h('div.home-inner', {},
+        h('div.hero', {},
+          h('h1', {}, greeting()),
+          h('p', {}, host ? `${name} keeps an eye on the lab, remembers how it’s built, and comes to you when something needs a look.` : 'Your sprigs remember you and follow up.')),
+        setupIdeas(),
+        others && [h('div.section-title', {}, h('h2', {}, 'Sprigs'), h('small', {}, 'Shift-click to open side by side')), h('div.cards', {}, cards)])),
+      box),
+    host && h('aside.field-panel', { 'aria-label': `${name}’s status` },
+      homeField,
+      h('div.field-top', {}, h('span.num', {}, clock(new Date().toISOString())), workState()),
+      h('button.field-name', { onclick: () => openChat(chatOf(host.id)), title: `Open your chat with ${name}` }, name),
+      h('dl.field-meta', {},
+        meta('link', S.online ? 'live' : 'reconnecting'),
+        meta('memories', String(host.memories || 0)),
+        meta('last word', last ? relTime(last.at) : 'not yet'))));
 }
 
 // ---------- household: calendar and kid chats ----------
@@ -1057,7 +1233,7 @@ function householdRows() {
   // Phones have no home screen (the sidebar is home), so the setup ideas
   // get a row of their own there.
   const host = hostSprig();
-  if (MOBILE.matches && host && S.me.user.role !== 'kid') rows.push(viewRow('setup', 'Set things up', `Sprigs, routines and services, with ${host.name}`, icon('leaf')));
+  if (MOBILE.matches && host && S.me.user.role !== 'kid') rows.push(viewRow('setup', 'Set things up', `Checks, watches and routines, with ${host.name}`, icon('leaf')));
   return rows.length ? [h('div.sb-label', {}, 'Household'), rows] : null;
 }
 
@@ -1877,7 +2053,7 @@ function renderFeed(chat, animateId, forceBottom) {
   }
   if (c.messages.length === 0) {
     kids.push(h('div.hello', {},
-      meta.s ? orb(meta.s, 84) : h('div.hero-orb', { style: { width: '84px', height: '84px' } }),
+      meta.s ? orb(meta.s, 84) : markField('disc', 'glyph'),
       h('h2', {}, meta.s ? `Say hi to ${meta.s.name}` : 'Everyone’s here'),
       h('p', {}, meta.s ? meta.s.role : 'Start a message with a sprig’s name to choose who answers. Otherwise whoever spoke last picks it up.'),
       h('div.chips', { style: { 'margin-top': '10px' } }, suggestions(chat).map((t) => h('button.chip', { onclick: () => send(chat, t) }, t)))));
@@ -2138,7 +2314,7 @@ function renderDetails() {
 
   if (isRoom(chat)) {
     el.replaceChildren(head, h('div.details-scroll', {},
-      h('div.profile', { style: { '--c': 'var(--accent)' } }, h('div.hero-orb', { style: { width: '76px', height: '76px' } }),
+      h('div.profile', {}, markField('disc', 'glyph'),
         h('h3', {}, 'Everyone'), h('p', {}, 'A shared room. Start with a name (“Pip, …”) and that sprig answers; otherwise whoever spoke last picks it up. Sprigs can hand you over to each other.')),
       h('div.stats', {},
         h('div.stat', {}, h('b', {}, String(S.order.length)), h('small', {}, 'sprigs')),
