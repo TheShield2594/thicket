@@ -37,11 +37,6 @@ broken:
   `getMe`). Tokens never appear in the output.
 - **mcp.\***: each enabled integration is connected and asked for its
   tools. A down integration is a warning, not a failure.
-- **gallery index**: with `THICKET_GALLERY_URL` set, the
-  [gallery](gallery.md#browsing-a-shared-gallery)'s `index.json` is
-  fetched (public addresses only, as Thicket does) and checked against its
-  schema, with the age of the cached copy. A warning, not a failure; it
-  warns too when the cache is more than two days old.
 - **server / live \***: the running server's `/health`, for what only it
   knows: whether the chat apps are connected right now and the scheduler
   is ticking. If Thicket isn't running, this is a warning.
@@ -443,3 +438,33 @@ a database snapshot taken first. Startup applies pending migrations; this
 command does the same and lists what's applied. A database newer than the
 binary is refused. A test fails the build if any Go code in the store
 creates or alters tables outside a migration.
+
+## The weekly digest
+
+Once a week Patch sends each person one short message about their week:
+what Patch did (job runs, replies, changes from the trail), what's
+waiting on them (open inbox items and approvals), and what it cost that
+week against the cap, with a link to the dashboard for the rest.
+
+- **When:** `digest.day` (default `sunday`) at `digest.time` (default
+  `18:00`), in each person's own timezone. `digest.day off` stops it for
+  everyone. It waits for the end of Patch's quiet hours, sends nothing
+  while Thicket or Patch is paused, and doesn't count against Patch's
+  daily message budget. A digest that can't go out within a day of its
+  time is skipped for that week.
+- **Cost:** there is no weekly cap setting: the week is seven times the
+  daily cap, and the digest says so ("$0.30 of a $7.00 week").
+- **Quiet weeks** get one line. Tell Patch "skip the digest when there's
+  nothing in it" (or "turn my weekly digest off") to change that for
+  you. The same choice is under **Weekly digest** in Settings, and at
+  `/api/v2/digest` for apps.
+- It is put together from the database in code, not written by a model,
+  so the numbers and the needs-you list are exactly what the records say.
+
+## The trail
+
+Every permission change is recorded with what undoes it: tool levels,
+tool grants, role changes and invites. See them under **Changes** on the
+dashboard (admins see everything, others what concerns them) and press
+**Undo**, or use `POST /api/v2/trail/{id}/undo`. Unlike the activity log,
+the trail is never pruned.

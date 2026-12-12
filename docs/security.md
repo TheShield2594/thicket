@@ -20,9 +20,6 @@ tools, run commands in the sandbox, change its own settings.
   reach other people's private sprigs or chats, administer Thicket, or
   use the server to reach places they couldn't reach themselves (the home
   network, cloud metadata).
-- **Kids** get kid sprigs only, under the limits their parents set, and
-  their details stay out of adults' memory and tools (see
-  `docs/household.md`).
 
 **What is not trusted**
 
