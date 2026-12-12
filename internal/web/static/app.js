@@ -124,9 +124,9 @@ function anyWorking() {
 // markField returns a canvas. shape is 'limb' (a planet's edge), 'band'
 // (thin strip, dense to the right) or 'disc'. keep marks a long-lived
 // canvas that is moved between renders rather than rebuilt.
-function markField(shape, cls, keep = false, busy = anyWorking) {
+function markField(shape, cls, keep = false, busy = anyWorking, start = 0) {
   const canvas = h('canvas.marks' + (cls ? '.' + cls : ''), { 'aria-hidden': 'true' });
-  const f = { canvas, shape, keep, busy, w: 0, h: 0, energy: busy() ? 1 : 0, t: (Math.random() * 1000) | 0, seen: false, drawn: 0 };
+  const f = { canvas, shape, keep, busy, start, w: 0, h: 0, energy: busy() ? 1 : 0, t: (Math.random() * 1000) | 0, seen: false, drawn: 0 };
   new ResizeObserver(() => { f.w = 0; drawField(f, performance.now()); }).observe(canvas);
   fields.add(f);
   wakeFields();
@@ -151,7 +151,8 @@ function density(f, x, y, W, H, t) {
   const e = f.energy;
   if (f.shape === 'band') {
     // Idle: a sparse tail at the far end. Working: the whole band fills.
-    const from = 0.64 * (1 - e);
+    // start keeps the band clear of text sitting on its left.
+    const from = Math.max(f.start, 0.64 * (1 - e));
     const ramp = Math.max(0, (x / W - from) / (1 - from));
     return ramp * (0.2 + 0.8 * n) * (0.35 + 1.15 * e);
   }
@@ -1183,7 +1184,7 @@ function workState() {
 function hostStrip() {
   const host = hostSprig();
   if (!host || S.me.user.role === 'kid') return null;
-  stripField ||= markField('band', 'strip-field', true);
+  stripField ||= markField('band', 'strip-field', true, anyWorking, 0.66);
   return h('button.host-strip', { title: `Open your chat with ${host.name}`, onclick: () => openChat(chatOf(host.id)) },
     stripField, h('span.strip-text', {}, h('b', {}, host.name), workState()));
 }
