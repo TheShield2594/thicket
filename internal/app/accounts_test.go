@@ -106,8 +106,8 @@ func TestPasswordSignInSeesOnlySharedAndOwnSprigs(t *testing.T) {
 	if code, _ := w.do("GET", "/api/sprigs/moss", nil, false); code != 404 {
 		t.Fatalf("someone else's sprig's details: %d", code)
 	}
-	// Naming someone else's sprig in the shared room reaches the host.
-	room := fmt.Sprintf("%d.all", e.member.ID)
+	// Naming someone else's sprig in the host's thread still reaches the host.
+	room := fmt.Sprintf("%d.juniper", e.member.ID)
 	w.do("POST", "/api/chats/"+room+"/messages", map[string]string{"text": "Moss, are you there?"}, true)
 	var msgs []store.WebMessage
 	waitFor(t, "a reply", func() bool { msgs, _ = e.a.DB.WebMessages(e.ctx, room, 0, 10); return len(msgs) == 2 })

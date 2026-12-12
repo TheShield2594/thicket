@@ -117,25 +117,14 @@ func TestOwnerOnboardingNotForMembersOrKids(t *testing.T) {
 		t.Error("a member can't set their own profile")
 	}
 
-	// A kid lands on their kid sprig, which has no onboarding and no host tools.
-	if out := h.kidSays("hi"); personas(out) != "Bramble" {
-		t.Fatalf("kid answered by %q", personas(out))
+	// Kid accounts are from before Thicket was one bot: they get a plain
+	// note, and no model is called.
+	before := h.fm.calls
+	out := h.kidSays("hi")
+	if len(out) != 1 || !strings.Contains(out[0].text, "Kid accounts aren't supported") {
+		t.Fatalf("kid got: %+v", out)
 	}
-	sys := lastChatPrompt(h.fm)
-	if !strings.HasPrefix(sys, "You are Bramble") || strings.Contains(sys, onboardingHeading) {
-		t.Fatalf("a kid got the owner's onboarding:\n%s", sys)
-	}
-	tools := toolNames(h.fm)
-	for _, never := range []string{"set_user_profile", "complete_onboarding", "connect_chat_app", "add_integration", "invite_user"} {
-		if tools[never] {
-			t.Errorf("kid sprig offered onboarding tool %s", never)
-		}
-	}
-	// Even naming Patch, a kid never reaches the host's onboarding.
-	if out := h.kidSays("Patch, can you set me up?"); personas(out) != "Bramble" {
-		t.Fatalf("kid reached %q", personas(out))
-	}
-	if sys := lastChatPrompt(h.fm); strings.Contains(sys, onboardingHeading) {
-		t.Fatal("a kid got the owner's onboarding by asking for Patch")
+	if h.fm.calls != before {
+		t.Fatal("a kid's message reached the model")
 	}
 }

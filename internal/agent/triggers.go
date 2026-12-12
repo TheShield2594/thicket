@@ -22,8 +22,7 @@ import (
 //
 //   - an integration (MCP) tool that only reads, polled every few minutes:
 //     the job fires with the items that are new since the last poll and
-//     match the filter ("new email from X", "calendar event added",
-//     "container unhealthy" from a Docker or monitoring integration);
+//     match the filter ("new email from X", "container unhealthy" from a Docker or monitoring integration);
 //   - a webhook URL, as before, optionally filtered by what was sent.
 //
 // The first poll only records what's there, so nothing old fires.

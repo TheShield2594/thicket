@@ -120,8 +120,8 @@ type Invite struct {
 
 // CreateInvite stores an invite and returns its token.
 func (s *Store) CreateInvite(ctx context.Context, inv Invite, ttl time.Duration) (string, error) {
-	if inv.Role != RoleAdmin && inv.Role != RoleKid {
-		inv.Role = RoleMember
+	if inv.Role != RoleAdmin {
+		inv.Role = RoleMember // kid accounts aren't made any more
 	}
 	token, hash := NewToken()
 	now := s.unix()

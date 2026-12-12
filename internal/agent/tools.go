@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/theshield2594/thicket/internal/avatar"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,7 +56,7 @@ type Tool struct {
 	// Exec: the tool can run commands or programs. Offered only to sprigs
 	// whose owner turned exec on (see sandboxing.go).
 	Exec bool
-	// Trailed: the tool records itself in the trail (calendar entries),
+	// Trailed: the tool records itself in the trail,
 	// so a finished call isn't recorded again (actions.go).
 	Trailed bool
 	// GatesItself: one of Thicket's own plugins enforces its own rules for
@@ -122,10 +121,7 @@ func (e *Engine) toolsFor(ctx context.Context, t *turn) map[string]*Tool {
 				continue
 			}
 		default:
-			// A kid sprig gets the calendar only when a parent allowed it
-			// (it can't hold the scope itself).
-			kidCalendar := tool.Name == "calendar" && t.char.IsKid() && t.char.Allows(character.AllowCalendar)
-			if !t.char.HasScope(tool.Scope) && !kidCalendar {
+			if !t.char.HasScope(tool.Scope) {
 				continue
 			}
 		}
@@ -209,11 +205,7 @@ func (e *Engine) toolsFor(ctx context.Context, t *turn) map[string]*Tool {
 		}
 	}
 	if t.char.IsKid() {
-		for name, tool := range out {
-			if !kidMayUse(t.char, tool) || e.kidPluginRefused(tool.Scope) != nil {
-				delete(out, name)
-			}
-		}
+		return map[string]*Tool{} // a kid sprig left from before: nothing
 	}
 	return out
 }
@@ -262,7 +254,7 @@ func (e *Engine) builtinTools() []*Tool {
 		},
 		{
 			Name:        "ask_sprig",
-			Description: "Ask a fellow sprig something you need (what's on the calendar, what they know about a topic) and get their answer back, without handing the user over. Include the context they need: they don't see this conversation.",
+			Description: "Ask a fellow sprig something you need (what they know about a topic) and get their answer back, without handing the user over. Include the context they need: they don't see this conversation.",
 			Params:      `{"type":"object","properties":{"to":{"type":"string","description":"sprig id or name"},"question":{"type":"string"}},"required":["to","question"]}`,
 			Run:         e.toolAskSprig,
 		},
@@ -417,65 +409,13 @@ func (e *Engine) builtinTools() []*Tool {
 		{
 			Name:        "manage_skill",
 			Config:      true,
-			Description: "See a skill's version history, restore an earlier version (as a new version; nothing is lost), delete a skill, or promote one of a sprig's own skills to the shared library (owners and admins). pending lists your skills from a gallery package that wait for approval (id can be empty); approve shows one to the user in full and asks them to approve it.",
-			Params:      `{"type":"object","properties":{"id":{"type":"string"},"action":{"type":"string","enum":["history","restore","delete","promote","pending","approve"]},"version":{"type":"integer","description":"for restore"}},"required":["id","action"]}`,
+			Description: "See a skill's version history, restore an earlier version (as a new version; nothing is lost), delete a skill, or promote one of a sprig's own skills to the shared library (owners and admins).",
+			Params:      `{"type":"object","properties":{"id":{"type":"string"},"action":{"type":"string","enum":["history","restore","delete","promote"]},"version":{"type":"integer","description":"for restore"}},"required":["id","action"]}`,
 			SprigOwner:  true,
 			ChatOnly:    true,
 			Run:         e.toolManageSkill,
 		},
 		// --- characters ---
-		{
-			Name:        "preview_character",
-			Description: "Draft a new sprig and have it introduce itself in chat in its own voice, so the user can see it before it's created. Call again with changes to re-preview.",
-			Params:      draftSchema,
-			Scope:       "characters",
-			ChatOnly:    true,
-			Run:         e.toolPreviewCharacter,
-		},
-		{
-			Name:        "create_character",
-			Description: "Once the user is happy with the most recent preview: show them every file the new sprig will get (as a diff) and ask for their OK. Nothing is created until they approve.",
-			Params:      `{"type":"object","properties":{"id":{"type":"string","description":"id of the previewed sprig"}},"required":["id"]}`,
-			Scope:       "characters",
-			ChatOnly:    true,
-			Run:         e.toolCreateCharacter,
-		},
-		{
-			Name:   "create_kid_sprig",
-			Config: true,
-			Description: "Set up a kid sprig: a chat-only companion for one or more of the household's kids. Interview first, a question or two at a time: which kids it's for (they must already be in the household as kids), who its parents are (default: the user), a name and a personality. " +
-				"preview: the draft says hello in the chat as it would to the kid (call again with changes to re-preview). create: shows the parent preview of the latest draft and asks for approval; nothing is created until they approve. " +
-				"It starts with no tools, no family memory or calendar, and never messages anyone on its own; its parents decide what it may use later.",
-			Params:    kidSprigSchema,
-			Scope:     "characters",
-			AdminOnly: true,
-			ChatOnly:  true,
-			Run:       e.toolCreateKidSprig,
-		},
-		{
-			Name:        "import_sprig",
-			Description: "When the user sends a sprig package (a .sprig file made with thicket export-sprig) and wants that sprig: show them every file it will get, its routines and skills, and ask for their OK. Nothing is imported until they approve. It arrives with every tool at draft and no memories. A signed gallery package is checked against its author's key first; one from the same author as a sprig already here updates it.",
-			Params:      `{"type":"object","properties":{"file":{"type":"string","description":"the package's file name, as in the message"},"id":{"type":"string","description":"a different id, if its own is taken"},"name":{"type":"string","description":"a different name, if its own is taken"}},"required":["file"]}`,
-			Scope:       "characters",
-			ChatOnly:    true,
-			Run:         e.toolImportSprig,
-		},
-		{
-			Name:        "starter_sprigs",
-			Description: "Thicket's ready-made sprigs (a homework helper and a reading buddy for kids, a meal planner, a bill tracker, a chore chart). list shows them; add shows the user everything one will get (for a kid sprig, the parent preview) and asks for their OK. Nothing is added until they approve. Suggested routines arrive paused.",
-			Params:      `{"type":"object","properties":{"action":{"type":"string","enum":["list","add"]},"starter":{"type":"string","description":"the starter's id, e.g. reading-buddy"},"tier":{"type":"string","enum":["solo","family","kid"],"description":"only for a starter that can be more than one (the bill tracker: solo, the default, or family)"},"kids":{"type":"array","items":{"type":"string"},"description":"for a kid starter: the kids it's for, by name (default: the household's only kid)"},"id":{"type":"string","description":"a different id, if its own is taken"},"name":{"type":"string","description":"a different name, if its own is taken"},"check_ins":{"type":"boolean","description":"turn on its suggested check-ins (see list); only if they said yes"}},"required":["action"]}`,
-			Scope:       "characters",
-			ChatOnly:    true,
-			Run:         e.toolStarterSprigs,
-		},
-		{
-			Name:        "import_guide",
-			Description: "How to bring a character over from another app (OpenClaw, Hermes Agent, character cards from SillyTavern/Chub, Grok, ChatGPT, Character.AI, anything else): the steps, the import command, and for apps with no export a ready-to-paste prompt that gets the character to write itself out. Use when the user asks how to import or move a companion here.",
-			Params:      `{"type":"object","properties":{"platform":{"type":"string","description":"the app, as the user named it, e.g. openclaw, hermes, sillytavern, grok, chatgpt"},"memories":{"type":"boolean","description":"also bring what that app knows about the user (default true)"}},"required":["platform"]}`,
-			Scope:       "characters",
-			ChatOnly:    true,
-			Run:         e.toolImportGuide,
-		},
 		{
 			Name:        "grant_tools",
 			Config:      true,
@@ -490,9 +430,9 @@ func (e *Engine) builtinTools() []*Tool {
 		{
 			Name: "set_initiative",
 			Description: "Show or change when a sprig may message the user unprompted (job and trigger results, check-ins, follow-ups): quiet_hours (\"22:00-08:00\" in the user's timezone, or \"off\") and daily_messages (how many such messages per person per day, 1-50; default 3). " +
-				"Also its check-in presets: morning_brief (a time like \"07:30\", or \"off\": a short brief of today's calendar and anything due), event_reminders (minutes before each calendar event for a heads-up; 0 = off) and due_reminders (true: a reminder when something noted as due is coming up). " +
+				"Also its check-in presets: morning_brief (a time like \"07:30\", or \"off\": a short brief of anything due today) and due_reminders (true: a reminder when something noted as due is coming up). " +
 				"Held messages go out when quiet hours end or with the next day's budget. Replies, approvals, safety alerts and failures always get through. Omit both to show the current settings. Edits the sprig's character file (never overwrites manual edits).",
-			Params:   `{"type":"object","properties":{"sprig":{"type":"string","description":"sprig id or name; default: you"},"quiet_hours":{"type":"string"},"daily_messages":{"type":"integer","minimum":1,"maximum":50},"morning_brief":{"type":"string","description":"07:30, or off"},"event_reminders":{"type":"integer","minimum":0,"maximum":1440,"description":"0 = off, else 10-1440"},"due_reminders":{"type":"boolean"}}}`,
+			Params:   `{"type":"object","properties":{"sprig":{"type":"string","description":"sprig id or name; default: you"},"quiet_hours":{"type":"string"},"daily_messages":{"type":"integer","minimum":1,"maximum":50},"morning_brief":{"type":"string","description":"07:30, or off"},"due_reminders":{"type":"boolean"}}}`,
 			ChatOnly: true,
 			Run:      e.toolSetInitiative,
 		},
@@ -501,7 +441,7 @@ func (e *Engine) builtinTools() []*Tool {
 			Name:        "settings",
 			Shows:       true,
 			Config:      true,
-			Description: "Show or change Thicket settings: model, fallback_model, cheap_model, budget.daily_usd, budget.monthly_usd, budget.character.<id>.daily_usd and .monthly_usd (one sprig's own caps; set_sprig_cap does the same), budget.ask_above_usd (above this estimate a sprig asks before something costly), budget.kid_monthly_usd (a new kid sprig's monthly cap), consistency_check, auto_route (true: when no sprig is named, a cheap model picks who answers by role), checkin_days, pdf_engine (auto | native | cloudflare-ai | mistral-ocr), transcribe_model (hears voice messages on OpenRouter; must accept audio), transcribe_url (a local speech-to-text server; empty = the voice plugin when it runs, else OpenRouter), local_voice (true: the voice plugin hears voice messages and speaks replies while it runs and transcribe_url or speech_url is empty), web_search (auto | openrouter | searxng | off), search_url (SearXNG address), history_tokens (how much conversation each reply includes; 0 = automatic), model_url (OpenRouter's API, a hosted provider's API, or a local OpenAI-compatible server; when switching, also set model, cheap_model and fallback_model to model names that server has. To switch to a hosted provider, the owner should DM its name and key together, like groq gsk_…, which sets everything), model_usd_per_mtok_in and model_usd_per_mtok_out (a pay-as-you-go provider's prices, for spend caps), timezone (the household's, which new people start with), backup_dir (a folder for scheduled full backups; empty = off; in Docker it must be a mounted folder), backup_schedule (cron, default 0 3 * * *), backup_keep (how many to keep). Omit name to list them. Empty value resets to default.",
+			Description: "Show or change Thicket settings: model, fallback_model, cheap_model, budget.daily_usd, budget.monthly_usd, budget.character.<id>.daily_usd and .monthly_usd (one sprig's own caps; set_sprig_cap does the same), budget.ask_above_usd (above this estimate a sprig asks before something costly), consistency_check, checkin_days, pdf_engine (auto | native | cloudflare-ai | mistral-ocr), transcribe_model (hears voice messages on OpenRouter; must accept audio), transcribe_url (a local speech-to-text server; empty = the voice plugin when it runs, else OpenRouter), local_voice (true: the voice plugin hears voice messages and speaks replies while it runs and transcribe_url or speech_url is empty), web_search (auto | openrouter | searxng | off), search_url (SearXNG address), history_tokens (how much conversation each reply includes; 0 = automatic), model_url (OpenRouter's API, a hosted provider's API, or a local OpenAI-compatible server; when switching, also set model, cheap_model and fallback_model to model names that server has. To switch to a hosted provider, the owner should DM its name and key together, like groq gsk_…, which sets everything), model_usd_per_mtok_in and model_usd_per_mtok_out (a pay-as-you-go provider's prices, for spend caps), timezone (the household's, which new people start with), backup_dir (a folder for scheduled full backups; empty = off; in Docker it must be a mounted folder), backup_schedule (cron, default 0 3 * * *), backup_keep (how many to keep). Omit name to list them. Empty value resets to default.",
 			Params:      `{"type":"object","properties":{"name":{"type":"string"},"value":{"type":"string"}}}`,
 			Scope:       "admin",
 			AdminOnly:   true,
@@ -654,8 +594,8 @@ func (e *Engine) builtinTools() []*Tool {
 		{
 			Name:        "invite_user",
 			Config:      true,
-			Description: "Let another person talk to this Thicket. Pass their numeric user id on Discord (or an @mention) or Telegram, or their full Matrix id (@alice:example.org), and which app. Their memories are kept separate. kid=true makes them a kid: they only talk to kid sprigs set up for them (an admin creates those; parents choose what they may use). To use Thicket from a second app themselves, people use link_account instead.",
-			Params:      `{"type":"object","properties":{"user":{"type":"string"},"app":{"type":"string","enum":["discord","telegram","matrix"],"description":"default: the app you're talking on"},"admin":{"type":"boolean"},"kid":{"type":"boolean"}},"required":["user"]}`,
+			Description: "Let another person talk to this Thicket. Pass their numeric user id on Discord (or an @mention) or Telegram, or their full Matrix id (@alice:example.org), and which app. Their memories are kept separate. To use Thicket from a second app themselves, people use link_account instead.",
+			Params:      `{"type":"object","properties":{"user":{"type":"string"},"app":{"type":"string","enum":["discord","telegram","matrix"],"description":"default: the app you're talking on"},"admin":{"type":"boolean"}},"required":["user"]}`,
 			Scope:       "admin",
 			AdminOnly:   true,
 			ChatOnly:    true,
@@ -664,8 +604,8 @@ func (e *Engine) builtinTools() []*Tool {
 		{
 			Name:        "invite_person",
 			Config:      true,
-			Description: "Make a one-time invite link for someone joining this household (a partner, a housemate, a kid), for the app they'll chat on: web (the web app; always works), telegram, discord or matrix. Thicket posts the link right after your reply for the user to send them; you never see it. own_sprig=true (adults only) means you'll help them make their own private sprig as soon as they arrive, e.g. for \"add my wife's sprig\". Use invite_user instead when you already have their Discord or Telegram user id.",
-			Params:      `{"type":"object","properties":{"name":{"type":"string","description":"what they're called"},"app":{"type":"string","enum":["web","telegram","discord","matrix"]},"role":{"type":"string","enum":["member","admin","kid"],"description":"default member (an adult)"},"own_sprig":{"type":"boolean"}},"required":["name","app"]}`,
+			Description: "Make a one-time invite link for someone joining this Thicket, for the app they'll chat on: web (the web app; always works), telegram, discord or matrix. Thicket posts the link right after your reply for the user to send them; you never see it. Use invite_user instead when you already have their Discord or Telegram user id.",
+			Params:      `{"type":"object","properties":{"name":{"type":"string","description":"what they're called"},"app":{"type":"string","enum":["web","telegram","discord","matrix"]},"role":{"type":"string","enum":["member","admin"],"description":"default member"}},"required":["name","app"]}`,
 			Scope:       "admin",
 			AdminOnly:   true,
 			ChatOnly:    true,
@@ -704,7 +644,7 @@ func (e *Engine) builtinTools() []*Tool {
 			AdminOnly:   true,
 			Run:         e.toolMemoryReviews,
 		},
-	}, append(append(append(e.calendarTools(), e.digestTools()...), e.kidLimitTools()...), e.galleryTools()...)...)
+	}, e.digestTools()...)
 }
 
 // --- memory tools ---
@@ -1091,150 +1031,6 @@ func (e *Engine) toolUpdateJob(ctx context.Context, t *turn, args json.RawMessag
 	return fmt.Sprintf("Job #%d %sd.", j.ID, a.Action), nil
 }
 
-// --- characters ---
-
-const draftSchema = `{"type":"object","properties":{
-"id":{"type":"string","description":"short lowercase id, e.g. pip"},
-"private":{"type":"boolean","description":"true makes the sprig the user's own: only they can talk to it. Default: shared with everyone in this Thicket"},
-"name":{"type":"string"},
-"nickname":{"type":"string"},
-"role":{"type":"string","description":"one sentence: who they are and what they're for"},
-"traits":{"type":"array","items":{"type":"string"},"description":"3-4 core traits"},
-"quirks":{"type":"array","items":{"type":"string"}},
-"catchphrases":{"type":"array","items":{"type":"string"}},
-"voice_style":{"type":"array","items":{"type":"string"},"description":"rules for how they talk"},
-"never_say":{"type":"array","items":{"type":"string"}},
-"relationship_to_user":{"type":"string"},
-"relationships":{"type":"object","additionalProperties":{"type":"string"},"description":"how they see other sprigs, keyed by id"},
-"tools":{"type":"array","items":{"type":"string"},"description":"scopes they need: schedule, web, mcp:<integration>/<tool or *>"},
-"avatar":{"type":"string","description":"https URL of an avatar image, if the user has one"},
-"color":{"type":"string","description":"hex like #e0a458"},
-"background":{"type":"string","description":"a short paragraph of backstory and a few example lines"},
-"check_ins":{"type":"boolean"},
-"morning_brief":{"type":"string","description":"a time like 07:30 for a short brief of today's calendar and anything due, if they want one"},
-"event_reminders":{"type":"integer","minimum":0,"maximum":1440,"description":"minutes before each calendar event for a heads-up, 10-1440 (0 = none)"},
-"due_reminders":{"type":"boolean","description":"remind them when something they noted as due is coming up"},
-"monthly_cap_usd":{"type":"number","minimum":0,"description":"the most it may spend a month on its own, in dollars, as agreed in the interview (0 or left out = no cap of its own)"},
-"routines":{"type":"array","description":"what they do on a schedule, from the interview","items":{"type":"object","properties":{"name":{"type":"string"},"schedule":{"type":"string","description":"cron, 5 fields, in the user's timezone, e.g. 0 8 * * 1-5"},"task":{"type":"string"}},"required":["name","schedule","task"]}},
-"look":{"type":"object","description":"their drawn avatar; anything left out is picked for them","properties":{"body":{"type":"string","enum":["round","tall","pear","bean"]},"hat":{"type":"string","enum":["sprout","curl","clover","fern","none"]},"hat_color":{"type":"string"},"accessory":{"type":"string","enum":["none","watering-can","glasses","scarf","book","lantern"]},"expression":{"type":"string","enum":["happy","calm","curious","sleepy","determined"]}}}
-},"required":["id","name","role","traits","voice_style"]}`
-
-type draftArgs struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Nickname      string            `json:"nickname"`
-	Role          string            `json:"role"`
-	Traits        []string          `json:"traits"`
-	Quirks        []string          `json:"quirks"`
-	Catchphrases  []string          `json:"catchphrases"`
-	VoiceStyle    []string          `json:"voice_style"`
-	NeverSay      []string          `json:"never_say"`
-	RelToUser     string            `json:"relationship_to_user"`
-	Relationships map[string]string `json:"relationships"`
-	Tools         []string          `json:"tools"`
-	Avatar        string            `json:"avatar"`
-	Color         string            `json:"color"`
-	Background    string            `json:"background"`
-	CheckIns      bool              `json:"check_ins"`
-	MorningBrief  string            `json:"morning_brief"`
-	EventReminder int               `json:"event_reminders"`
-	DueReminders  bool              `json:"due_reminders"`
-	Routines      []routineArg      `json:"routines"`
-	Look          avatar.Params     `json:"look"`
-	Private       bool              `json:"private"`
-	MonthlyCapUSD float64           `json:"monthly_cap_usd"`
-}
-
-type routineArg struct {
-	Name     string `json:"name"`
-	Schedule string `json:"schedule"`
-	Task     string `json:"task"`
-}
-
-func (e *Engine) toolPreviewCharacter(ctx context.Context, t *turn, args json.RawMessage) (string, error) {
-	a, err := decode[draftArgs](args)
-	if err != nil {
-		return "", err
-	}
-	if a.Private && !t.isDM {
-		return "A private sprig is previewed in a DM, never in a group channel: ask them to continue in a DM (or the web app) and preview it there.", nil
-	}
-	c := &character.Character{
-		ID: strings.ToLower(strings.TrimSpace(a.ID)), Name: strings.TrimSpace(a.Name), Nickname: strings.TrimSpace(a.Nickname),
-		Role: a.Role, Avatar: a.Avatar, Color: a.Color,
-		Personality:   character.Personality{Traits: a.Traits, Quirks: a.Quirks, Catchphrases: a.Catchphrases},
-		Voice:         character.Voice{Style: a.VoiceStyle, NeverSay: a.NeverSay},
-		Relationships: character.Relationships{User: a.RelToUser, Characters: a.Relationships},
-		Tools:         a.Tools,
-		Initiative: character.Initiative{CheckIns: a.CheckIns, FollowUps: true, QuietHours: "22:00-08:00", DailyMessages: character.DefaultDailyMessages,
-			MorningBrief: strings.TrimSpace(a.MorningBrief), EventReminders: a.EventReminder, DueReminders: a.DueReminders},
-		CreatedBy: t.char.ID,
-		Body:      strings.TrimSpace(a.Background),
-	}
-	if a.Private {
-		c.BelongsTo = t.user.ID
-	}
-	if c.Avatar != "" && !strings.HasPrefix(c.Avatar, "https://") {
-		c.Avatar = ""
-	}
-	if c.Color == "" {
-		c.Color = "#7a9e7e"
-	}
-	probs := c.Validate()
-	for _, s := range c.Tools {
-		if s == character.ScopeAdmin || s == character.ScopeCharacters {
-			probs = append(probs, "new sprigs can't be given the "+s+" scope from chat")
-		}
-		if strings.HasPrefix(s, character.ScopeMCPPrefix) && !t.user.IsAdmin() {
-			probs = append(probs, "only the owner or an admin can give a sprig integration access ("+s+")")
-		}
-	}
-	if _, exists := e.Chars.Get(c.ID); exists {
-		probs = append(probs, fmt.Sprintf("a sprig with id %q already exists; pick another id", c.ID))
-	}
-	if len(probs) > 0 {
-		return "", errors.New("the draft needs fixing: " + strings.Join(probs, "; "))
-	}
-	// Check the look and routines before the sprig says hello: a draft
-	// that fails here is sent back to be fixed and previewed again, and an
-	// intro posted first would then show up twice.
-	look := a.Look.Merge(avatar.Default(c.ID, c.Color))
-	if err := look.Validate(); err != nil {
-		return "", errors.New("the look needs fixing: " + err.Error())
-	}
-	for _, r := range a.Routines {
-		if _, err := scheduler.Parse(r.Schedule); err != nil {
-			return "", fmt.Errorf("routine %q: %w", r.Name, err)
-		}
-		if strings.TrimSpace(r.Name) == "" || strings.TrimSpace(r.Task) == "" {
-			return "", errors.New("each routine needs a name and a task")
-		}
-	}
-	// The draft introduces itself, in its own voice.
-	sys := buildSystemPrompt(promptInput{char: c, user: t.user, roster: append(e.Chars.For(t.user), c), now: e.now(), onboarded: true, isDM: t.isDM})
-	resp, err := e.LLM.Chat(llm.WithMeta(ctx, llm.Meta{UserID: t.user.ID, Character: t.char.ID, Purpose: "preview"}), llm.Request{
-		Messages: []llm.Message{
-			{Role: "system", Content: sys},
-			{Role: "user", Content: fmt.Sprintf("[Thicket event] %s is introducing you to the user for the first time. Say hello and introduce yourself in two or three sentences, fully in your own voice.", t.char.DisplayName())},
-		},
-		MaxTokens: 400,
-	})
-	if err != nil {
-		return "", fmt.Errorf("couldn't generate the preview: %w", err)
-	}
-	intro := cleanReply(resp.Message.Content, c)
-	preview := *c
-	preview.Nickname = c.DisplayName() + " (preview)"
-	if err := e.send(ctx, t.chatRef, &preview, intro); err != nil {
-		return "", err
-	}
-	if t.conv != nil {
-		_ = e.DB.AddMessage(ctx, t.conv.ID, "event", "", fmt.Sprintf("Preview of new sprig %s introduced itself: %s", c.DisplayName(), intro))
-	}
-	e.drafts.Store(t.user.ID, &sprigDraft{char: c, look: look, routines: a.Routines, monthlyCap: max(a.MonthlyCapUSD, 0)})
-	return fmt.Sprintf("The preview of %s has been posted in the chat (it said: %q). Ask the user what they think and whether anything feels off. Don't repeat the intro.", c.DisplayName(), intro), nil
-}
-
 func (e *Engine) toolGrantTools(ctx context.Context, t *turn, args json.RawMessage) (string, error) {
 	a, err := decode[struct {
 		Character string   `json:"character"`
@@ -1272,10 +1068,7 @@ func (e *Engine) toolGrantTools(ctx context.Context, t *turn, args json.RawMessa
 		set[s] = true
 	}
 	if c.IsKid() {
-		if err := e.kidPluginRefused(a.Add...); err != nil {
-			e.refused(ctx, t.user, c.ID, "tried to grant a kid sprig a plugin: "+err.Error())
-			return "", err
-		}
+		return "", errors.New("kid sprigs aren't supported any more")
 	}
 	for _, s := range a.Add {
 		if (s == character.ScopeAdmin || s == character.ScopeCharacters) && !c.Host {
@@ -1308,12 +1101,11 @@ func (e *Engine) toolGrantTools(ctx context.Context, t *turn, args json.RawMessa
 // change a sprig that is theirs alone.
 func (e *Engine) toolSetInitiative(ctx context.Context, t *turn, args json.RawMessage) (string, error) {
 	a, err := decode[struct {
-		Sprig          string  `json:"sprig"`
-		QuietHours     *string `json:"quiet_hours"`
-		DailyMessages  *int    `json:"daily_messages"`
-		MorningBrief   *string `json:"morning_brief"`
-		EventReminders *int    `json:"event_reminders"`
-		DueReminders   *bool   `json:"due_reminders"`
+		Sprig         string  `json:"sprig"`
+		QuietHours    *string `json:"quiet_hours"`
+		DailyMessages *int    `json:"daily_messages"`
+		MorningBrief  *string `json:"morning_brief"`
+		DueReminders  *bool   `json:"due_reminders"`
 	}](args)
 	if err != nil {
 		return "", err
@@ -1334,9 +1126,6 @@ func (e *Engine) toolSetInitiative(ctx context.Context, t *turn, args json.RawMe
 		if in.MorningBrief != "" {
 			presets = append(presets, "a morning brief at "+in.MorningBrief)
 		}
-		if in.EventReminders > 0 {
-			presets = append(presets, fmt.Sprintf("a heads-up %d minutes before calendar events", in.EventReminders))
-		}
 		if in.DueReminders {
 			presets = append(presets, "reminders when something noted is due")
 		}
@@ -1346,7 +1135,7 @@ func (e *Engine) toolSetInitiative(ctx context.Context, t *turn, args json.RawMe
 		}
 		return fmt.Sprintf("%s: %s, up to %d unprompted messages a day per person (you've had %d today); %s.", c.DisplayName(), quiet, c.DailyBudget(), e.sentToday(ctx, c, t.user), pre)
 	}
-	if a.QuietHours == nil && a.DailyMessages == nil && a.MorningBrief == nil && a.EventReminders == nil && a.DueReminders == nil {
+	if a.QuietHours == nil && a.DailyMessages == nil && a.MorningBrief == nil && a.DueReminders == nil {
 		return describe(c), nil
 	}
 	if c.IsKid() {
@@ -1395,12 +1184,6 @@ func (e *Engine) toolSetInitiative(ctx context.Context, t *turn, args json.RawMe
 		}
 		cp.Initiative.MorningBrief = v
 	}
-	if a.EventReminders != nil {
-		if n := *a.EventReminders; n != 0 && (n < character.MinEventReminders || n > character.MaxEventReminders) {
-			return "", fmt.Errorf("event_reminders is minutes before an event, %d-%d (0 = off)", character.MinEventReminders, character.MaxEventReminders)
-		}
-		cp.Initiative.EventReminders = *a.EventReminders
-	}
 	if a.DueReminders != nil {
 		cp.Initiative.DueReminders = *a.DueReminders
 	}
@@ -1412,8 +1195,8 @@ func (e *Engine) toolSetInitiative(ctx context.Context, t *turn, args json.RawMe
 		return "", err
 	}
 	e.logActivity(ctx, "info", "character", c.ID, t.user.ID, "initiative changed",
-		fmt.Sprintf("quiet_hours %q, daily_messages %d, morning_brief %q, event_reminders %d, due_reminders %t",
-			cp.Initiative.QuietHours, cp.DailyBudget(), cp.Initiative.MorningBrief, cp.Initiative.EventReminders, cp.Initiative.DueReminders))
+		fmt.Sprintf("quiet_hours %q, daily_messages %d, morning_brief %q, due_reminders %t",
+			cp.Initiative.QuietHours, cp.DailyBudget(), cp.Initiative.MorningBrief, cp.Initiative.DueReminders))
 	return "Done. " + describe(&cp), nil
 }
 
@@ -1668,7 +1451,6 @@ func (e *Engine) toolInvite(ctx context.Context, t *turn, args json.RawMessage) 
 		User  string `json:"user"`
 		App   string `json:"app"`
 		Admin bool   `json:"admin"`
-		Kid   bool   `json:"kid"`
 	}](args)
 	if err != nil {
 		return "", err
@@ -1705,13 +1487,8 @@ func (e *Engine) toolInvite(ctx context.Context, t *turn, args json.RawMessage) 
 		}
 	}
 	role := store.RoleMember
-	switch {
-	case a.Admin && a.Kid:
-		return "", errors.New("a kid can't be an admin")
-	case a.Admin:
+	if a.Admin {
 		role = store.RoleAdmin
-	case a.Kid:
-		role = store.RoleKid
 	}
 	if u, err := e.DB.UserByExternal(ctx, app, id); err == nil {
 		if u.Role == store.RoleOwner {

@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -32,9 +30,8 @@ import (
 // Each estimate is recorded with what the action really cost (store
 // estimates), so `thicket costs` can show how good the estimates are.
 //
-// Per-sprig caps: budget.character.<id>.daily_usd and .monthly_usd. A kid
-// sprig starts with budget.kid_monthly_usd a month, and only its parents
-// can raise it. Cap changes go in the trail, with undo.
+// Per-sprig caps: budget.character.<id>.daily_usd and .monthly_usd. Cap
+// changes go in the trail, with undo.
 
 const (
 	// fallbackUSDPerToken prices a hosted model with no spend history
@@ -578,20 +575,6 @@ func (e *Engine) trailCap(ctx context.Context, by *store.User, c *character.Char
 	return id
 }
 
-// presetCap stores a new sprig's monthly cap before its file is written,
-// so it's never live without it (usd 0: none). undo takes it back if the
-// sprig isn't created after all.
-func (e *Engine) presetCap(ctx context.Context, id string, usd float64) (undo func(), err error) {
-	if usd <= 0 {
-		return func() {}, nil
-	}
-	name := settings.SprigCap(id, "monthly")
-	if err := e.DB.SetSetting(ctx, name, strconv.FormatFloat(usd, 'f', -1, 64)); err != nil {
-		return nil, fmt.Errorf("couldn't set its spend cap, so it wasn't created: %w", err)
-	}
-	return func() { _ = e.DB.DeleteSetting(context.WithoutCancel(ctx), name) }, nil
-}
-
 func (e *Engine) toolSetSprigCap(ctx context.Context, t *turn, args json.RawMessage) (string, error) {
 	a, err := decode[struct {
 		Sprig      string   `json:"sprig"`
@@ -631,34 +614,4 @@ func (e *Engine) toolSetSprigCap(ctx context.Context, t *turn, args json.RawMess
 		out = append(out, s)
 	}
 	return strings.Join(out, " "), nil
-}
-
-// fileExists reports whether a sprig's character file is on disk.
-func (e *Engine) fileExists(id string) bool {
-	_, err := os.Stat(filepath.Join(e.Chars.Dir(), id+".md"))
-	return err == nil
-}
-
-// unpublish removes a new sprig's character file after a failed create,
-// and reloads the registry so it isn't live. Only for a file the create
-// itself wrote (existed is false): never someone's own file. It reports
-// whether the file is gone; if not, the caller keeps the sprig's cap, so
-// a file that may still load never loads uncapped. Once its Load returns,
-// no reload that started before the removal can bring the sprig back, so
-// the cap can go.
-func (e *Engine) unpublish(id string, existed bool) bool {
-	if existed {
-		return false
-	}
-	path := filepath.Join(e.Chars.Dir(), id+".md")
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		e.Log.Error("remove a half-created sprig; keeping its cap", "path", path, "err", err)
-		return false
-	}
-	if err := e.Chars.Load(); err != nil {
-		// The old snapshot, with the sprig in it, may still be live.
-		e.Log.Error("reload sprigs after removing a half-created sprig; keeping its cap", "err", err)
-		return false
-	}
-	return true
 }

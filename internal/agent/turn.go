@@ -41,8 +41,6 @@ type turn struct {
 	// answers (not stored with it).
 	localDocs map[string]string
 	localText string
-	// packages are sprig packages sent with the newest message.
-	packages map[string][]byte
 	// annotations are OpenRouter's parsed copies of pdfs from this turn.
 	annotations []json.RawMessage
 	// budgetChars overrides the history budget (after the model said its
@@ -272,8 +270,7 @@ func (e *Engine) buildMessages(ctx context.Context, t *turn, event string) ([]ll
 		char:   t.char, user: t.user, roster: e.Chars.For(t.user), memories: selected, now: e.now(),
 		jobMode: t.jobMode(), onboarded: !t.user.OnboardedAt.IsZero(),
 		hostTools: t.char.HasScope(character.ScopeCharacters), isDM: t.isDM, commons: e.isCommons(t.chatRef),
-		web:     strings.HasPrefix(t.chatRef, "web:") || (t.chatRef == "" && t.user.Channel == "web"),
-		gallery: e.Gallery != nil && t.char.Host && !t.user.IsKid(),
+		web: strings.HasPrefix(t.chatRef, "web:") || (t.chatRef == "" && t.user.Channel == "web"),
 	}
 	if t.char.Host && t.user.IsAdmin() {
 		in.sandbox, in.sandboxIdle = e.sandboxState()
@@ -424,9 +421,6 @@ func (e *Engine) executeTool(ctx context.Context, t *turn, tools map[string]*Too
 		e.logActivity(ctx, "warn", "tool", t.char.ID, t.user.ID, "refused "+name+": "+err.Error(), "")
 		return "Error: " + err.Error() + ", so " + tool.Label() + " was NOT run. Stop and tell the user."
 	}
-	if msg := e.kidOutbound(ctx, t, tool, args); msg != "" {
-		return msg // personal details a kid shared stay in Thicket
-	}
 	msg, ok, draftOnly := e.gate(ctx, t, tool, args)
 	if !ok {
 		return msg
@@ -460,9 +454,6 @@ func (e *Engine) executeTool(ctx context.Context, t *turn, tools map[string]*Too
 	}
 	raw := out // what the undo is built from (actions.go); never shown as is
 	detail := e.Secrets.Redact(truncate(string(args), 500) + " → " + truncate(out, 500))
-	if e.privateDraft(t, name, args) {
-		detail = "(a private sprig's draft: not logged)" // admins read the activity log
-	}
 	e.logActivity(ctx, level, "tool", t.char.ID, t.user.ID, summary, detail)
 	// Tool output goes back to the model: no secret values in it.
 	out = e.Secrets.Redact(out)
@@ -474,22 +465,6 @@ func (e *Engine) executeTool(ctx context.Context, t *turn, tools map[string]*Too
 		return wrapUntrusted(name, out)
 	}
 	return out
-}
-
-// privateDraft reports whether a tool call drafts or proposes a private
-// sprig, whose details stay out of the activity log.
-func (e *Engine) privateDraft(t *turn, name string, args json.RawMessage) bool {
-	switch name {
-	case "preview_character":
-		var a struct {
-			Private bool `json:"private"`
-		}
-		return json.Unmarshal(args, &a) == nil && a.Private
-	case "create_character":
-		v, ok := e.drafts.Load(t.user.ID)
-		return ok && v.(*sprigDraft).char.BelongsTo != 0
-	}
-	return false
 }
 
 func truncate(s string, n int) string {
@@ -529,10 +504,6 @@ func (e *Engine) deliverApproval(ctx context.Context, c *character.Character, a 
 	e.logActivity(ctx, "info", "approval", c.ID, a.UserID, fmt.Sprintf("approval #%d shown for %s", id, a.Tool), "")
 	e.noteWaiting(c.ID) // unsure until answered (or the mood fades)
 	return nil
-}
-
-func (e *Engine) requestApproval(ctx context.Context, t *turn, tool *Tool, args json.RawMessage) string {
-	return e.requestApprovalNote(ctx, t, tool, args, "")
 }
 
 // requestApprovalNote is requestApproval with a line under the details

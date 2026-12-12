@@ -53,28 +53,6 @@ Usage:
                                       backup_dir /backups, backup_schedule "0 3 * * *", backup_keep 14
   thicket character list              list character files and any problems
   thicket character export ID [-o FILE]
-  thicket character import FILE|FOLDER [--from FORMAT] [--memories] [--yes]
-                                      bring in a character: a Thicket file, a character card
-                                      (.json/.png), an OpenClaw workspace, a Hermes Agent home,
-                                      or a Grok persona / instruction file (shown before it's written)
-  thicket export-sprig ID [-o FILE] [--skill ID]...
-                                      one shareable file for a sprig: character, routines, skills it
-                                      uses, avatar and voice tests (never memories or secrets)
-  thicket export-sprig ID --for-gallery [-o FILE]
-                                      a signed package for the gallery: character, drawn avatar,
-                                      voice tests and skills only (needs thicket gallery keygen)
-  thicket import-sprig FILE [--id ID] [--name NAME] [--user ID] [--yes]
-                                      add a sprig from a package (shown first; tools start at draft);
-                                      a gallery package is checked against its signature first
-  thicket gallery keygen | key | revoke KEYID | revoked
-                                      your author key for gallery packages, and revoked authors
-  thicket gallery list | show NAME | install NAME | refresh
-                                      browse and install from a shared gallery (THICKET_GALLERY_URL)
-  thicket gallery verify | build-index | build-site DIR
-                                      check and publish a gallery repository (docs/gallery.md)
-  thicket sprig starter [ID...] [--kid USER] [--tier T] [--check-ins] [--yes]
-                                      list the starter sprigs (homework helper, reading buddy, meal
-                                      planner, bill tracker, chore chart), or add them (shown first)
   thicket web link [--user ID] [--ttl 24h]
                                       print a one-time sign-in link for the web app
                                       (default: the owner; on a fresh install it makes you the owner)
@@ -84,8 +62,6 @@ Usage:
   thicket skill check FILE...         check skill files without importing them
   thicket skill starter [ID...|all]   list the example skills, or add them
   thicket skill promote ID            move a sprig's own skill into the shared library
-  thicket skill pending SPRIG         show a sprig's skills from a gallery package, waiting for approval
-  thicket skill approve SPRIG ID      make one of them the sprig's own skill
   thicket memory runs                 list recent automatic memory reviews
   thicket memory rollback RUN_ID      undo every change a memory review made
   thicket user list                   everyone, with their role and how they sign in
@@ -163,14 +139,6 @@ func main() {
 		err = restore(args)
 	case "character", "characters":
 		err = characterCmd(args)
-	case "export-sprig":
-		err = exportSprigCmd(loadConfig(), args, os.Stdout)
-	case "import-sprig":
-		err = importSprigCmd(loadConfig(), args, os.Stdin, os.Stdout)
-	case "gallery":
-		err = galleryCmd(loadConfig(), args, os.Stdout)
-	case "sprig", "sprigs":
-		err = sprigCmd(loadConfig(), args, os.Stdin, os.Stdout)
 	case "memory":
 		err = memoryCmd(args)
 	case "skill", "skills":
@@ -429,7 +397,7 @@ func restore(args []string) error {
 
 func characterCmd(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: thicket character list|export|import")
+		return errors.New("usage: thicket character list|export")
 	}
 	cfg := loadConfig()
 	switch args[0] {
@@ -481,8 +449,6 @@ func characterCmd(args []string) error {
 		}
 		fmt.Println("exported", id, "to", path, "(memories are never included)")
 		return nil
-	case "import":
-		return characterImportCmd(cfg, args[1:], os.Stdin, os.Stdout)
 	}
 	return fmt.Errorf("unknown character command %q", args[0])
 }

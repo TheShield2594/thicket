@@ -31,10 +31,9 @@ var joinCodeRe = regexp.MustCompile("^\\s*`?(?i:join)-([A-Za-z0-9_-]{43})`?\\s*$
 
 func (e *Engine) toolInvitePerson(ctx context.Context, t *turn, args json.RawMessage) (string, error) {
 	a, err := decode[struct {
-		Name     string `json:"name"`
-		App      string `json:"app"`
-		Role     string `json:"role"`
-		OwnSprig bool   `json:"own_sprig"`
+		Name string `json:"name"`
+		App  string `json:"app"`
+		Role string `json:"role"`
 	}](args)
 	if err != nil {
 		return "", err
@@ -50,11 +49,8 @@ func (e *Engine) toolInvitePerson(ctx context.Context, t *turn, args json.RawMes
 	if role == "" {
 		role = store.RoleMember
 	}
-	if role != store.RoleMember && role != store.RoleAdmin && role != store.RoleKid {
-		return "", errors.New("role must be member, admin or kid")
-	}
-	if role == store.RoleKid && a.OwnSprig {
-		return "", errors.New("kids don't get a sprig of their own this way: invite them as a kid, then set up a kid sprig for them")
+	if role != store.RoleMember && role != store.RoleAdmin {
+		return "", errors.New("role must be member or admin")
 	}
 	app := strings.ToLower(strings.TrimSpace(a.App))
 	if app == "" {
@@ -78,7 +74,7 @@ func (e *Engine) toolInvitePerson(ctx context.Context, t *turn, args json.RawMes
 	default:
 		return "", errors.New("app must be web, telegram, discord or matrix")
 	}
-	token, err := e.DB.CreateInvite(ctx, store.Invite{Role: role, Name: name, CreatedBy: t.user.ID, OwnSprig: a.OwnSprig}, inviteTTL)
+	token, err := e.DB.CreateInvite(ctx, store.Invite{Role: role, Name: name, CreatedBy: t.user.ID}, inviteTTL)
 	if err != nil {
 		return "", err
 	}
@@ -99,19 +95,10 @@ func (e *Engine) toolInvitePerson(ctx context.Context, t *turn, args json.RawMes
 	}
 	msg += "\nDon't post it anywhere public: whoever uses it first becomes them."
 	t.afterReply = append(t.afterReply, post{text: msg})
-	what := role
-	if a.OwnSprig {
-		what += ", with their own private sprig"
-	}
-	e.logActivity(ctx, "info", "system", t.char.ID, t.user.ID, fmt.Sprintf("made a %s invite for %s (%s)", app, name, what), "")
+	e.logActivity(ctx, "info", "system", t.char.ID, t.user.ID, fmt.Sprintf("made a %s invite for %s (%s)", app, name, role), "")
 	note := "The invite will be posted right after your reply (you can't see it): tell them to send it to " + name + " privately."
 	if app == "web" && e.Cfg.PublicURL == "" {
 		note += " THICKET_PUBLIC_URL isn't set, so the link points at localhost: it only works for someone who can reach this machine unless they swap in the right address."
-	}
-	if a.OwnSprig {
-		note += " When " + name + " arrives I'll greet them and help them make their own sprig. Tell the user once, plainly: " + name +
-			"'s sprig will be private. Thicket will show the user only that it exists, what it costs and whether it's working, never its chats, memories or activity. " +
-			"As whoever runs the server, they could technically open the database file, but Thicket won't show it to them."
 	}
 	return note, nil
 }
@@ -187,20 +174,14 @@ func (e *Engine) WebJoined(ctx context.Context, u *store.User) {
 	}()
 }
 
-// Welcome has the right sprig say hello to someone who just joined:
-// Juni for adults (starting their short tour), their kid sprig for a
-// kid. chatRef is where they wrote from; "" sends to their DMs.
+// Welcome has the host say hello to someone who just joined, starting
+// their short tour. chatRef is where they wrote from; "" sends to their DMs.
 func (e *Engine) Welcome(ctx context.Context, u *store.User, chatRef string) error {
 	if !e.ModelReady(ctx) {
 		return nil // no model yet: they'll be greeted when they write
 	}
-	char := e.defaultSprigFor(u)
-	if char == nil {
-		if chatRef != "" {
-			if host, ok := e.Chars.Host(); ok {
-				return e.send(ctx, chatRef, host, "Welcome! There's no sprig set up for you yet. A grown-up will set one up for you soon.")
-			}
-		}
+	char, ok := e.Chars.Host()
+	if !ok || u.IsKid() {
 		return nil
 	}
 	inviter := "the person who invited them"
@@ -212,9 +193,6 @@ func (e *Engine) Welcome(ctx context.Context, u *store.User, chatRef string) err
 	event := fmt.Sprintf("[Thicket event] %s just joined this Thicket through an invite from %s, and this is your first message to them. "+
 		"Greet them warmly by name, in a few sentences, and start their short tour (see your instructions). Talk to them, not to %s.",
 		nameOr(u.Name, "Someone new"), inviter, inviter)
-	if u.IsKid() {
-		event = "[Thicket event] A kid you're set up for just arrived. Say a short, friendly, kid-sized hello and ask what they'd like to do. Nothing about grown-up features."
-	}
 	t := &turn{user: u, char: char, query: event, noTools: true, isDM: true}
 	text, err := e.runTurn(llm.WithMeta(ctx, llm.Meta{UserID: u.ID, Character: char.ID, Purpose: "chat"}), t, event)
 	if err != nil {
@@ -224,11 +202,7 @@ func (e *Engine) Welcome(ctx context.Context, u *store.User, chatRef string) err
 		return nil
 	}
 	if chatRef == "" {
-		err = e.sendToUser(ctx, u, char, text)
-		if err == nil && u.IsKid() {
-			e.greeted(ctx, u) // this was the hello; not again on their first message
-		}
-		return err
+		return e.sendToUser(ctx, u, char, text)
 	}
 	conv, err := e.DB.OpenConversation(ctx, u.ID, chatRef, e.Cfg.IdleAfter)
 	if err != nil {
@@ -236,9 +210,6 @@ func (e *Engine) Welcome(ctx context.Context, u *store.User, chatRef string) err
 	}
 	if err := e.send(ctx, chatRef, char, text); err != nil {
 		return err
-	}
-	if u.IsKid() {
-		e.greeted(ctx, u)
 	}
 	e.active.Store(chatRef, char.ID)
 	return e.DB.AddMessage(ctx, conv.ID, "assistant", char.ID, text)

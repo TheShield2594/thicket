@@ -161,46 +161,6 @@ func TestMemoryScreenAPI(t *testing.T) {
 		}
 	}
 
-	// Kid sprigs: relationship memory stays in the sandbox. The kid keeps
-	// theirs with their kid sprig; parents see and change it; other adults
-	// and adult sprigs never do.
-	if code, _ := kid.call("POST", "/api/v2/memories", map[string]any{"sprig": "juniper", "kind": "likes", "content": "Likes Patch."}); code != 400 {
-		t.Fatalf("kid added memory with an adult sprig: %d", code)
-	}
-	code, out = kid.call("POST", "/api/v2/memories", map[string]any{"sprig": "bramble", "kind": "likes", "content": "Loves dinosaur facts."})
-	if code != 201 {
-		t.Fatalf("kid add: %d %v", code, out)
-	}
-	kidMemID := int64(mem(out)["id"].(float64))
-	_, rel = list(owner, "?sprig=bramble")
-	if len(rel) != 1 || rel[0]["content"] != "Loves dinosaur facts." || rel[0]["person_name"] != "Max" || rel[0]["from"] != "Max" {
-		t.Fatalf("parent's view of the kid sprig: %v", rel)
-	}
-	if code, _ := kim.call("GET", "/api/v2/memories?sprig=bramble", nil); code != 403 {
-		t.Fatalf("non-parent read a kid sprig's memory: %d", code)
-	}
-	if _, rel := list(owner, ""); len(rel) != 1 {
-		t.Fatalf("kid's memory leaked into the parent's own: %v", rel)
-	}
-	if code, out := owner.call("PATCH", fmt.Sprintf("/api/v2/memories/%d", kidMemID), map[string]any{"content": "Loves dinosaur and volcano facts."}); code != 200 {
-		t.Fatalf("parent edit: %d %v", code, out)
-	}
-	code, out = owner.call("POST", "/api/v2/memories", map[string]any{"sprig": "bramble", "kind": "tone", "content": "Likes simple words."})
-	if code != 201 || int64(mem(out)["person"].(float64)) != h.kid.ID {
-		t.Fatalf("parent add to the kid sprig: %d %v", code, out)
-	}
-	if code, _ := kim.call("PATCH", fmt.Sprintf("/api/v2/memories/%d", kidMemID), map[string]any{"content": "x y z"}); code != 404 {
-		t.Fatalf("non-parent edited a kid's memory: %d", code)
-	}
-	_, rel = list(kid, "")
-	if len(rel) != 2 {
-		t.Fatalf("kid's own view: %v", rel)
-	}
-	h.kidSays("tell me a fact")
-	if rs := relSection(lastPromptOf(h.fm, "Bramble")); !strings.Contains(rs, "Loves dinosaur and volcano facts.") || !strings.Contains(rs, "Likes simple words.") {
-		t.Fatalf("kid sprig's prompt:\n%s", rs)
-	}
-
 	// Delete forgets for good: nothing to undo afterwards.
 	if code, _ := owner.call("DELETE", fmt.Sprintf("/api/v2/memories/%d", toneID), nil); code != 200 {
 		t.Fatalf("delete: %d", code)
@@ -222,9 +182,6 @@ func TestMemoryScreenDashboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Engine.AddMemory(ctx, h.kid, memoryInput("bramble", "likes", "Loves dinosaur facts.")); err != nil {
-		t.Fatal(err)
-	}
 	srv := httptest.NewServer(a.Dashboard.Handler())
 	defer srv.Close()
 	session, _ := a.DB.CreateWebSession(ctx, h.owner.ID, "test", web.SessionTTL)
@@ -232,9 +189,6 @@ func TestMemoryScreenDashboard(t *testing.T) {
 	rel, facts := strings.Index(body, "<h3>Relationship</h3>"), strings.Index(body, "<h3>Facts</h3>")
 	if rel < 0 || facts < rel || !strings.Contains(body[rel:facts], "Prefers short answers, no emoji.") || !strings.Contains(body[rel:facts], "From you") {
 		t.Fatalf("relationship memory not shown apart from facts:\n%s", body)
-	}
-	if !strings.Contains(body, "What Bramble remembers about Max") || !strings.Contains(body, "Loves dinosaur facts.") {
-		t.Fatal("parent doesn't see the kid sprig's memory")
 	}
 	id := fmt.Sprint(tone.ID)
 	act := func(action string, extra ...string) {

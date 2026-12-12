@@ -1,12 +1,10 @@
 // Package web is Thicket's browser app: a chat channel adapter plus the
 // small JSON API and event stream the single-page app talks to.
 //
-// Each sprig gets its own thread per user ("<user id>.<character id>"),
-// and "<user id>.all" is a shared room where any sprig can be addressed by
-// name, like a Discord DM. Sign-in is by username and password, single
+// The bot has one thread per user ("<user id>.<character id>"). Sign-in is by username and password, single
 // sign-on (OIDC), an invite, or a one-time link: from the CLI (`thicket web
 // link`), the startup log on a fresh install, or a sprig in a Discord DM
-// (see accounts.go). Each person sees the shared sprigs and their own.
+// (see accounts.go).
 package web
 
 import (
@@ -28,7 +26,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/theshield2594/thicket/internal/calendar"
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/store"
@@ -42,7 +39,6 @@ const (
 	sessionCookie = "thicket_session"
 	SessionTTL    = 30 * 24 * time.Hour
 	maxTextLen    = 8000
-	roomID        = "all"
 )
 
 // Event is pushed to a signed-in browser over the event stream.
@@ -83,15 +79,13 @@ type Adapter struct {
 	Remember func(ctx context.Context, userID int64, chatRef, platformID string) (string, error)
 	// OIDC is the single sign-on provider, if one is configured.
 	OIDC *OIDCLogin
-	// For API v2: the engine's household operations, the calendar, kid
-	// sprig creation, and the address invites link to.
+	// For API v2: the engine's household operations, and the address
+	// invites link to.
 	Household Household
 	// Admin backs the Settings screen (owners and admins): models and
 	// other settings, and connectors.
-	Admin        Admin
-	Calendar     *calendar.Service
-	MakeKidSprig KidSprigMaker
-	BaseURL      string
+	Admin   Admin
+	BaseURL string
 	// Joined is called when someone new accepts an invite: the engine's
 	// WebJoined, which greets them in the background.
 	Joined func(ctx context.Context, u *store.User)
@@ -204,7 +198,11 @@ func (a *Adapter) SendDirect(ctx context.Context, userID string, p channel.Perso
 	}
 	sprig := p.ID
 	if sprig == "" {
-		sprig = roomID
+		h, ok := a.Chars.Host()
+		if !ok {
+			return "", fmt.Errorf("web: no host bot to send as")
+		}
+		sprig = h.ID
 	}
 	chatID := fmt.Sprintf("%d.%s", u.ID, sprig)
 	return chatID, a.Send(ctx, chatID, p, text)
@@ -330,15 +328,6 @@ func (a *Adapter) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/sprigs/{id}/voice", a.auth(a.setVoice))
 	mux.HandleFunc("GET /api/events", a.auth(a.events))
 	mux.HandleFunc("GET /api/lab", a.auth(a.lab))
-	// The calendar and kid chats screens (same handlers as API v2).
-	mux.HandleFunc("GET /api/calendar", a.auth(a.v2Calendar))
-	mux.HandleFunc("GET /api/calendars", a.auth(a.v2Calendars))
-	mux.HandleFunc("POST /api/calendars", a.auth(a.v2AddCalendar))
-	mux.HandleFunc("DELETE /api/calendars/{id}", a.auth(a.v2RemoveCalendar))
-	mux.HandleFunc("DELETE /api/calendar/outputs/{id}", a.auth(a.v2RemoveOutput))
-	mux.HandleFunc("GET /api/kid-sprigs/{id}/chats", a.auth(a.v2KidChats))
-	mux.HandleFunc("PATCH /api/kid-sprigs/{id}/access", a.auth(a.v2KidAccess))
-	mux.HandleFunc("PUT /api/kid-sprigs/{id}/limits", a.auth(a.v2KidLimits))
 	a.memoryRoutes(mux, "/api", a.auth)
 	return securityHeaders(mux)
 }
@@ -571,8 +560,6 @@ func (a *Adapter) me(w http.ResponseWriter, r *http.Request, u *store.User) {
 		"latest":          latest,
 		"shared_memories": counts[""],
 		"status":          st,
-		"parent_of":       a.parentOf(ctx, u),
-		"calendar":        a.Calendar != nil && !u.IsKid(),
 		"settings":        a.Admin != nil && u.IsAdmin(),
 	})
 }
@@ -640,9 +627,6 @@ func (a *Adapter) chatFor(u *store.User, chatID string) (string, bool) {
 	uid, sprig, ok := parseChat(chatID)
 	if !ok || uid != u.ID {
 		return "", false
-	}
-	if sprig == roomID {
-		return "", true
 	}
 	c, exists := a.Chars.Get(sprig)
 	return sprig, exists && c.UsableBy(u)

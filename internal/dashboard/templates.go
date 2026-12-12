@@ -59,7 +59,7 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 <body><main>
 <header><h1>🌱 Thicket</h1>
 <span class="muted small">{{.Name}}{{if .Admin}} (admin){{end}} · {{.Now}} · <a href="/">Open the chat app</a></span></header>
-<nav><a href="#sprigs">Sprigs</a><a href="#inbox">Needs you{{with len .Inbox}} ({{.}}){{end}}</a><a href="#trail">Trail</a><a href="#memories">Memories</a><a href="#jobs">Jobs</a><a href="#skills">Skills</a><a href="#signin">Sign-in</a>{{if .HasMail}}<a href="/dashboard/mail">Mail</a>{{end}}{{if .HasGallery}}<a href="/dashboard/gallery">Gallery</a>{{end}}{{if .Admin}}<a href="#costs">Costs</a><a href="#health">Health</a>{{end}}</nav>
+<nav><a href="#sprigs">Sprigs</a><a href="#inbox">Needs you{{with len .Inbox}} ({{.}}){{end}}</a><a href="#trail">Trail</a><a href="#memories">Memories</a><a href="#jobs">Jobs</a><a href="#skills">Skills</a><a href="#signin">Sign-in</a>{{if .HasMail}}<a href="/dashboard/mail">Mail</a>{{end}}{{if .Admin}}<a href="#costs">Costs</a><a href="#health">Health</a>{{end}}</nav>
 <nav><a href="#sprigs">Sprigs</a><a href="#inbox">Needs you{{with len .Inbox}} ({{.}}){{end}}</a><a href="#trail">Trail</a><a href="#memories">Memories</a><a href="#jobs">Jobs</a><a href="#skills">Skills</a><a href="#signin">Sign-in</a>{{if .HasMail}}<a href="/dashboard/mail">Mail</a>{{end}}{{if .HasBrowser}}<a href="/dashboard/browser">Browser</a>{{end}}{{if .Admin}}<a href="#costs">Costs</a><a href="#health">Health</a>{{end}}</nav>
 {{if .Flash}}<section class="flash" role="status">{{.Flash}}</section>{{end}}
 {{if .Problem}}<section class="problem" role="alert">{{.Problem}}</section>{{end}}
@@ -92,7 +92,7 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 {{if not (or .Approvals .Inbox)}}<p class="muted">Nothing needs you.</p>{{end}}
 </section>
 
-{{if not .User.IsKid}}<section id="changes"><h2>Changes</h2><p class="muted small">Permission changes and what sprigs put on the calendar{{if not .Admin}} for you{{end}}. Each can be undone.</p>
+{{if not .User.IsKid}}<section id="changes"><h2>Changes</h2><p class="muted small">Permission changes{{if not .Admin}} that touch you{{end}}. Each can be undone.</p>
 <table>{{range .Changes}}<tr><td class="small muted" style="white-space:nowrap">{{.At}}</td><td>{{if .Sprig}}<span class="tag">{{.Sprig}}</span>{{end}}<span class="tag{{if or (eq .Kind "safety") (eq .Kind "held")}} bad{{end}}">{{.Kind}}</span></td><td>{{.Summary}}{{if .Detail}} <span class="muted small">{{.Detail}}</span>{{end}}</td>
 <td>{{if .Undoable}}<form class="inline" method="post" action="/dashboard/act"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="trail"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="undo">Undo</button></form>{{else if .Undone}}<span class="muted small">undone</span>{{end}}</td></tr>{{else}}<tr><td class="muted">No changes yet.</td></tr>{{end}}</table></section>{{end}}
 
@@ -148,7 +148,7 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 <h3>This month by sprig</h3><table><tr><th>Sprig</th><th>Heartbeat</th><th>Task</th><th>Total</th></tr>{{range $.Costs}}<tr><td>{{.Label}}</td><td>{{.Heartbeat}}</td><td>{{.Task}}</td><td><b>{{.Total}}</b></td></tr>{{else}}<tr><td class="muted" colspan="4">Nothing spent yet.</td></tr>{{end}}</table>
 <p class="muted small">Heartbeat: jobs, triggers, check-ins and memory review. Task: chats and work you asked for.</p>
 {{if .Caps}}<h3>Sprigs' own caps</h3><table><tr><th>Sprig</th><th>Today</th><th>Daily cap</th><th>This month</th><th>Monthly cap</th></tr>{{range .Caps}}<tr><td>{{.Label}}</td><td>{{.Today}}</td><td>{{.Daily}}</td><td{{if .Over}} class="bad"{{end}}>{{.Month}}</td><td>{{.Monthly}}</td></tr>{{end}}</table>
-<p class="muted small">Ask Patch to change one ("set Pip's monthly cap to $3"). A kid sprig's cap can only be raised by its parents. Every change is in the trail, with undo.</p>{{end}}
+<p class="muted small">Ask Patch to change one ("set Pip's monthly cap to $3"). Every change is in the trail, with undo.</p>{{end}}
 {{if .Estimates}}<p class="muted small">{{.Estimates}}</p>{{end}}
 <h3>This month by model</h3><table><tr><th>Model</th><th>Calls</th><th>Cost</th></tr>{{range $.Models}}<tr><td>{{.Label}}</td><td>{{.Calls}}</td><td>{{.Total}}</td></tr>{{else}}<tr><td class="muted" colspan="3">None yet.</td></tr>{{end}}</table>
 {{if .Mix}}<h3>What chat replies re-send</h3><table>
