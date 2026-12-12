@@ -1,0 +1,704 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T02:50:07+00:00",
+  "title": "Design System: Thicket",
+  "extensions": {
+    "colorMeta": {
+      "ground-black": {
+        "role": "neutral",
+        "displayName": "Ground Black",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "#000000",
+          "#0c0c0c",
+          "#181818",
+          "#303030",
+          "#6e6e6e",
+          "#8f8f8f",
+          "#c2c2c2",
+          "#f4f4f4"
+        ]
+      },
+      "panel-black": {
+        "role": "neutral",
+        "displayName": "Panel Black",
+        "canonical": "#0c0c0c",
+        "tonalRamp": [
+          "#0c0c0c",
+          "#181818",
+          "#262626",
+          "#3b3b3b",
+          "#6e6e6e",
+          "#8f8f8f",
+          "#c2c2c2",
+          "#f3f3f3"
+        ]
+      },
+      "well-black": {
+        "role": "neutral",
+        "displayName": "Well Black",
+        "canonical": "#181818",
+        "tonalRamp": [
+          "#0c0c0c",
+          "#181818",
+          "#262626",
+          "#3b3b3b",
+          "#6e6e6e",
+          "#8f8f8f",
+          "#c2c2c2",
+          "#e8e8e8"
+        ]
+      },
+      "code-black": {
+        "role": "neutral",
+        "displayName": "Code Black",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "#0c0c0c",
+          "#141414",
+          "#262626",
+          "#3b3b3b",
+          "#6e6e6e",
+          "#8f8f8f",
+          "#c2c2c2",
+          "#ececec"
+        ]
+      },
+      "ink-white": {
+        "role": "primary",
+        "displayName": "Ink White",
+        "canonical": "#f4f4f4",
+        "tonalRamp": [
+          "#181818",
+          "#3b3b3b",
+          "#666666",
+          "#8f8f8f",
+          "#a8a8a8",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#f4f4f4"
+        ]
+      },
+      "ink-grey": {
+        "role": "neutral",
+        "displayName": "Ink Grey",
+        "canonical": "#c2c2c2",
+        "tonalRamp": [
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8f8f8f",
+          "#a8a8a8",
+          "#c2c2c2",
+          "#e0e0e0",
+          "#f3f3f3"
+        ]
+      },
+      "label-grey": {
+        "role": "neutral",
+        "displayName": "Label Grey",
+        "canonical": "#8f8f8f",
+        "tonalRamp": [
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#7a7a7a",
+          "#8f8f8f",
+          "#a8a8a8",
+          "#d0d0d0",
+          "#f3f3f3"
+        ]
+      },
+      "field-rule-grey": {
+        "role": "neutral",
+        "displayName": "Field Rule Grey",
+        "canonical": "#6e6e6e",
+        "tonalRamp": [
+          "#262626",
+          "#3b3b3b",
+          "#555555",
+          "#6e6e6e",
+          "#8a8a8a",
+          "#a8a8a8",
+          "#d0d0d0",
+          "#f3f3f3"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(255, 255, 255, 0.13)",
+        "tonalRamp": [
+          "#262626",
+          "#3b3b3b",
+          "#555555",
+          "#6e6e6e",
+          "#8a8a8a",
+          "#a8a8a8",
+          "#d0d0d0",
+          "#f3f3f3"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "rgba(255, 255, 255, 0.28)",
+        "tonalRamp": [
+          "#262626",
+          "#3b3b3b",
+          "#555555",
+          "#6e6e6e",
+          "#8a8a8a",
+          "#a8a8a8",
+          "#d0d0d0",
+          "#f3f3f3"
+        ]
+      },
+      "ink-wash": {
+        "role": "neutral",
+        "displayName": "Ink Wash",
+        "canonical": "rgba(255, 255, 255, 0.08)",
+        "tonalRamp": [
+          "#141414",
+          "#262626",
+          "#3b3b3b",
+          "#555555",
+          "#8a8a8a",
+          "#a8a8a8",
+          "#d0d0d0",
+          "#f3f3f3"
+        ]
+      },
+      "mark-white": {
+        "role": "primary",
+        "displayName": "Mark White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8f8f8f",
+          "#a8a8a8",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ]
+      },
+      "state-ok": {
+        "role": "state",
+        "displayName": "State OK",
+        "canonical": "#3ddc84",
+        "tonalRamp": [
+          "#0b2e1a",
+          "#0b4d2a",
+          "#0b7a3f",
+          "#1fa860",
+          "#3ddc84",
+          "#74e8a8",
+          "#acefcc",
+          "#e3faec"
+        ]
+      },
+      "state-warn": {
+        "role": "state",
+        "displayName": "State Warn",
+        "canonical": "#f5b83d",
+        "tonalRamp": [
+          "#2e2108",
+          "#523800",
+          "#8a5800",
+          "#c4861c",
+          "#f5b83d",
+          "#f8ce77",
+          "#fbe2b0",
+          "#fef5e3"
+        ]
+      },
+      "state-error": {
+        "role": "state",
+        "displayName": "State Error",
+        "canonical": "#ff6363",
+        "tonalRamp": [
+          "#330b0e",
+          "#5e1218",
+          "#c41f2b",
+          "#e8404a",
+          "#ff6363",
+          "#ff9696",
+          "#ffc4c4",
+          "#ffecec"
+        ]
+      },
+      "paper-white": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-grey": {
+        "role": "neutral",
+        "displayName": "Paper Grey",
+        "canonical": "#f3f3f3",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-well": {
+        "role": "neutral",
+        "displayName": "Paper Well",
+        "canonical": "#e8e8e8",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-code": {
+        "role": "neutral",
+        "displayName": "Paper Code",
+        "canonical": "#ececec",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "ink-black": {
+        "role": "primary",
+        "displayName": "Ink Black",
+        "canonical": "#0a0a0a",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-ink-grey": {
+        "role": "neutral",
+        "displayName": "Paper Ink Grey",
+        "canonical": "#3b3b3b",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-label-grey": {
+        "role": "neutral",
+        "displayName": "Paper Label Grey",
+        "canonical": "#666666",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-field-rule": {
+        "role": "neutral",
+        "displayName": "Paper Field Rule",
+        "canonical": "#8a8a8a",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-hairline": {
+        "role": "neutral",
+        "displayName": "Paper Hairline",
+        "canonical": "rgba(0, 0, 0, 0.13)",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-hairline-strong": {
+        "role": "neutral",
+        "displayName": "Paper Hairline Strong",
+        "canonical": "rgba(0, 0, 0, 0.3)",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#3b3b3b",
+          "#666666",
+          "#8a8a8a",
+          "#c2c2c2",
+          "#e8e8e8",
+          "#ffffff"
+        ],
+        "theme": "light"
+      },
+      "paper-state-ok": {
+        "role": "state",
+        "displayName": "Paper State OK",
+        "canonical": "#0b7a3f",
+        "tonalRamp": [
+          "#0b2e1a",
+          "#0b4d2a",
+          "#0b7a3f",
+          "#1fa860",
+          "#3ddc84",
+          "#74e8a8",
+          "#acefcc",
+          "#e3faec"
+        ],
+        "theme": "light"
+      },
+      "paper-state-warn": {
+        "role": "state",
+        "displayName": "Paper State Warn",
+        "canonical": "#8a5800",
+        "tonalRamp": [
+          "#2e2108",
+          "#523800",
+          "#8a5800",
+          "#c4861c",
+          "#f5b83d",
+          "#f8ce77",
+          "#fbe2b0",
+          "#fef5e3"
+        ],
+        "theme": "light"
+      },
+      "paper-state-error": {
+        "role": "state",
+        "displayName": "Paper State Error",
+        "canonical": "#c41f2b",
+        "tonalRamp": [
+          "#330b0e",
+          "#5e1218",
+          "#c41f2b",
+          "#e8404a",
+          "#ff6363",
+          "#ff9696",
+          "#ffc4c4",
+          "#ffecec"
+        ],
+        "theme": "light"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Patch's name set vertically along the home field rail; one per screen, home only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The home greeting; smaller relatives for sign-in, empty chat, settings and sheet titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Pane heads, section titles, brand word, sprig names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Messages, descriptions, settings copy."
+      },
+      "body-strong": {
+        "displayName": "Body Strong",
+        "purpose": "Names in rows, labels, primary buttons (weight 560)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Status pills, work-state pill, metadata rows, timestamps, kbd hints."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Home clock, stat tiles, calendar day numbers."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Code blocks and inline code."
+      }
+    },
+    "shadows": [
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px var(--bg), 0 0 0 4px var(--text)",
+        "purpose": "Every :focus-visible."
+      },
+      {
+        "name": "inner-outline",
+        "value": "inset 0 0 0 1px var(--line-strong)",
+        "purpose": "Active row, pressed icon button, current settings tab."
+      },
+      {
+        "name": "focused-pane-rule",
+        "value": "inset 0 -2px 0 var(--text)",
+        "purpose": "Focused pane head when panes are split."
+      },
+      {
+        "name": "ground-gap",
+        "value": "0 0 0 2px var(--bg)",
+        "purpose": "Separates overlapping avatars in a cluster."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Pane, message and toast entrances; switch thumb; press scale."
+      },
+      {
+        "name": "fast",
+        "value": "150ms",
+        "purpose": "Hover and colour/border transitions."
+      },
+      {
+        "name": "slow",
+        "value": "220ms",
+        "purpose": "Pane, details and message entrances (fade, 3px rise)."
+      },
+      {
+        "name": "rec-blink",
+        "value": "1s steps(2) infinite, opacity 0.25 at 50%",
+        "purpose": "Working square in the work-state pill and boot mark."
+      },
+      {
+        "name": "typing-blink",
+        "value": "1.2s steps(3) infinite, staggered 0.2s",
+        "purpose": "Three typing marks."
+      },
+      {
+        "name": "mark-field",
+        "value": "4 fps idle to 12 fps working; energy eases 0.08 per frame; drift 0.06 to 0.56 per ms",
+        "purpose": "The one live surface; still under prefers-reduced-motion."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "all animation and transition none",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow-rails",
+        "value": "1280px"
+      },
+      {
+        "name": "overlay-details",
+        "value": "1100px"
+      },
+      {
+        "name": "single-column",
+        "value": "820px"
+      },
+      {
+        "name": "settings-fullscreen",
+        "value": "720px"
+      }
+    ],
+    "markField": {
+      "cell": "10x14px",
+      "ramp": " .·:-=+*#",
+      "font": "500 11px Azeret Mono",
+      "alpha": "0.45 + 0.55 * density",
+      "shapes": {
+        "limb": "home rail, sign-in head",
+        "band": "sidebar host strip, 28px chat band",
+        "disc": "empty-chat and profile glyph (96x84px)"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one ink-filled action on a surface (sign in, save).",
+      "html": "<button class=\"ds-btn\">Sign in</button>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-btn{height:44px;padding:0 20px;border-radius:999px;background:var(--accent);color:var(--accent-text);font:560 14.5px var(--font);border:1px solid var(--accent);cursor:pointer;transition:background var(--fast),transform var(--fast) var(--ease)} .ds-btn:hover{background:color-mix(in srgb,var(--accent) 86%,var(--bg))} .ds-btn:focus-visible{outline:none;box-shadow:var(--ring)} .ds-btn:active{transform:scale(.985)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined alternative action.",
+      "html": "<button class=\"ds-btn-secondary\">Use a link instead</button>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-btn-secondary{height:44px;padding:0 20px;border-radius:999px;background:transparent;color:var(--text);font:560 14.5px var(--font);border:1px solid var(--line-strong);cursor:pointer;transition:border-color var(--fast)} .ds-btn-secondary:hover{border-color:var(--text)} .ds-btn-secondary:focus-visible{outline:none;box-shadow:var(--ring)} .ds-btn-secondary:active{transform:scale(.985)}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Outlined pill for secondary actions, filters and starters; primary variant is ink-filled.",
+      "html": "<button class=\"ds-chip\">Check on the lab</button> <button class=\"ds-chip ds-chip-primary\">Save</button>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-chip{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--line-strong);background:transparent;font:13px var(--font);color:var(--text-2);cursor:pointer;transition:color var(--fast),border-color var(--fast),background var(--fast)} .ds-chip:hover{color:var(--text);border-color:var(--text)} .ds-chip:focus-visible{outline:none;box-shadow:var(--ring)} .ds-chip:active{background:var(--surface-3)} .ds-chip-primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent);font-weight:560} .ds-chip-primary:hover{background:color-mix(in srgb,var(--accent) 86%,var(--bg));color:var(--accent-text)}"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "pill",
+      "description": "Mono status pill with a square state marker; work-state variant reads watching or working.",
+      "html": "<span class=\"ds-pill ds-ok\"><i></i>Live</span> <span class=\"ds-pill ds-warn\"><i></i>No model key</span> <span class=\"ds-pill ds-on\"><i></i>working</span>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-pill{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px;border-radius:999px;font:500 12px/1 var(--mono);color:var(--text-2);border:1px solid var(--line-strong);margin-right:6px} .ds-pill i{width:6px;height:6px;background:var(--muted)} .ds-ok i{background:var(--ok)} .ds-warn{color:var(--text);border-color:color-mix(in srgb,var(--warn) 60%,transparent)} .ds-warn i{background:var(--warn)} .ds-on{color:var(--text);border-color:var(--text)} .ds-on i{background:var(--text);animation:ds-rec 1s steps(2) infinite} @keyframes ds-rec{50%{opacity:.25}} @media (prefers-reduced-motion:reduce){.ds-on i{animation:none}}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "44px well with a solid field rule; full ink border and ring on focus.",
+      "html": "<label class=\"ds-label\">Email<input class=\"ds-field\" placeholder=\"you@home.lab\"></label>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-label{display:grid;gap:5px;font-size:13px;color:var(--text-2)} .ds-field{height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line-field);background:var(--surface-2);color:var(--text);font:16px var(--font);transition:border-color var(--fast)} .ds-field::placeholder{color:var(--muted)} .ds-field:hover{border-color:color-mix(in srgb,var(--text) 50%,transparent)} .ds-field:focus-visible{outline:none;border-color:var(--text);box-shadow:var(--ring)}"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "refersTo": "composer",
+      "description": "The chat's primary action: a 12px-radius well with an ink send button.",
+      "html": "<div class=\"ds-box\"><textarea rows=\"1\" placeholder=\"Ask Patch anything about the lab\"></textarea><button class=\"ds-send\" aria-label=\"Send\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button></div>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-box{display:flex;align-items:flex-end;gap:6px;padding:6px 6px 6px 16px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line-field);transition:border-color var(--fast)} .ds-box:focus-within{border-color:var(--text)} .ds-box textarea{flex:1;resize:none;border:0;outline:0;background:none;color:var(--text);font:14.5px/1.45 var(--font);padding:9px 0} .ds-box textarea::placeholder{color:var(--muted)} .ds-send{width:38px;height:38px;border-radius:8px;display:grid;place-items:center;border:0;background:var(--accent);color:var(--accent-text);cursor:pointer;transition:background var(--fast),transform var(--fast) var(--ease)} .ds-send:hover{background:color-mix(in srgb,var(--accent) 86%,var(--bg))} .ds-send:focus-visible{outline:none;box-shadow:var(--ring)} .ds-send:active{transform:scale(.95)}"
+    },
+    {
+      "name": "Chat Bubbles",
+      "kind": "card",
+      "refersTo": "bubble-bot",
+      "description": "Bot bubble on a panel well with a hairline; user bubble inverted to ink.",
+      "html": "<div class=\"ds-feed\"><div class=\"ds-bubble\">Two containers restarted overnight. Want the logs?</div><div class=\"ds-bubble ds-user\">Yes, show me.</div></div>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-feed{display:grid;gap:10px} .ds-bubble{justify-self:start;max-width:84%;padding:10px 14px;border-radius:10px;line-height:1.55;background:var(--surface-2);border:1px solid var(--line)} .ds-user{justify-self:end;background:var(--text);color:var(--bg);border-color:transparent}"
+    },
+    {
+      "name": "Sidebar Row",
+      "kind": "nav",
+      "refersTo": "list-row",
+      "description": "Chat list row: squircle avatar, name, mono time, grey preview; hover well, active wash plus inner outline.",
+      "html": "<button class=\"ds-row\"><span class=\"ds-orb\">P</span><span class=\"ds-meta\"><span class=\"ds-top\"><b>Patch</b><time>4 min ago</time></span><span class=\"ds-prev\">I still need a model key</span></span></button><button class=\"ds-row ds-active\"><span class=\"ds-orb\">E</span><span class=\"ds-meta\"><span class=\"ds-top\"><b>Everyone</b><time>Tue</time></span><span class=\"ds-prev\">Room</span></span></button>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-row{display:flex;align-items:center;gap:12px;width:280px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);text-align:left;font:inherit;cursor:pointer;transition:background var(--fast)} .ds-row:hover{background:var(--surface-3)} .ds-row:focus-visible{outline:none;box-shadow:var(--ring)} .ds-row:active{background:var(--line-strong)} .ds-active{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--line-strong)} .ds-orb{width:40px;height:40px;flex:none;border-radius:22%;display:grid;place-items:center;background:var(--surface-3);border:1px solid var(--line-strong);font-weight:560;font-size:17px} .ds-meta{flex:1;min-width:0;display:grid} .ds-top{display:flex;gap:8px;align-items:baseline} .ds-top b{flex:1;font-weight:560} .ds-top time{font:11.5px var(--mono);color:var(--muted)} .ds-prev{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    },
+    {
+      "name": "Idea List",
+      "kind": "nav",
+      "refersTo": "list-row",
+      "description": "Hairline-ruled starter rows on the home; title left, description right, arrow nudges on hover.",
+      "html": "<div class=\"ds-ideas\"><button class=\"ds-idea\"><b>Check on the lab</b><small>Containers, guests, pools and alerts, in one look.</small></button><button class=\"ds-idea\"><b>Watch something</b><small>A container, a disk, a backup job.</small></button></div>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-ideas{display:grid;border-top:1px solid var(--line)} .ds-idea{display:flex;align-items:baseline;gap:16px;padding:13px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);text-align:left;font:inherit;cursor:pointer;transition:background var(--fast)} .ds-idea b{flex:1;font-size:15px;font-weight:560} .ds-idea small{color:var(--muted);font-size:13px} .ds-idea::after{content:'\\2192';color:var(--muted);transition:color var(--fast),transform var(--fast) var(--ease)} .ds-idea:hover{background:var(--surface-2)} .ds-idea:hover::after{color:var(--text);transform:translateX(2px)} .ds-idea:focus-visible{outline:none;box-shadow:var(--ring)} .ds-idea:active{background:var(--surface-3)}"
+    },
+    {
+      "name": "Mark Field Rail",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Signature: the home's field rail with plated clock and work-state, vertical display name and hairline metadata rows. Static mark sample; the live field is canvas.",
+      "html": "<aside class=\"ds-rail\"><pre class=\"ds-marks\" aria-hidden=\"true\">. : - = + * # # * + = - : .\n: - = + * # # # # * + = - :\n- = + * # # # # # # * + = -\n= + * # # # # # # # # * + =\n- = + * # # # # # # * + = -\n: - = + * # # # # * + = - :\n. : - = + * # # * + = - : .</pre><div class=\"ds-top\"><span class=\"ds-clock\">2:46 AM</span><span class=\"ds-ws\">watching</span></div><span class=\"ds-name\">Patch</span><dl class=\"ds-meta\"><div><dt>link</dt><dd>live</dd></div><div><dt>memories</dt><dd>12</dd></div><div><dt>last word</dt><dd>4 min ago</dd></div></dl></aside>",
+      "css": ":host{--bg:#000;--surface-2:#0c0c0c;--surface-3:#181818;--line:rgba(255,255,255,.13);--line-strong:rgba(255,255,255,.28);--line-field:#6e6e6e;--text:#f4f4f4;--text-2:#c2c2c2;--muted:#8f8f8f;--accent:#f4f4f4;--accent-text:#000;--accent-soft:rgba(255,255,255,.08);--ok:#3ddc84;--warn:#f5b83d;--err:#ff6363;--ring:0 0 0 2px var(--bg),0 0 0 4px var(--text);--font:'Host Grotesk',ui-sans-serif,system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;display:block;background:var(--bg);color:var(--text);font:14.5px/1.5 var(--font);padding:16px} .ds-rail{position:relative;width:320px;height:420px;border-left:1px solid var(--line);overflow:hidden} .ds-marks{position:absolute;inset:0;margin:0;padding:60px 0 0 60px;font:500 11px/14px var(--mono);color:#fff;opacity:.8;letter-spacing:0} .ds-top{position:absolute;top:18px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center} .ds-clock{font:600 22px/1 var(--mono);letter-spacing:-.02em;padding:4px 6px;margin-left:-6px;background:var(--bg)} .ds-ws{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px;border:1px solid var(--line-strong);border-radius:999px;font:500 12px/1 var(--mono);color:var(--text-2);background:var(--bg)} .ds-ws::before{content:'';width:6px;height:6px;background:var(--muted)} .ds-name{position:absolute;left:14px;top:42%;transform:translateY(-50%) rotate(180deg);writing-mode:vertical-rl;font-size:96px;font-weight:500;letter-spacing:-.045em;line-height:.9} .ds-meta{position:absolute;left:0;right:0;bottom:0;margin:0;padding:4px 20px 18px;font:12.5px/1.5 var(--mono);background:var(--bg);border-top:1px solid var(--line-strong)} .ds-meta div{display:flex;justify-content:space-between;padding:6px 0} .ds-meta div+div{border-top:1px solid var(--line)} .ds-meta dt{color:var(--muted)} .ds-meta dd{margin:0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Instrument Panel",
+    "overview": "**Creative North Star: \"The Instrument Panel\"**\n\nThicket is a black instrument panel that sits on a second monitor beside the rack. White ink on a pure black ground, four grey steps between them, and nothing that pretends to be a physical card. Structure comes from 1px hairlines; emphasis comes from inverting ink and ground (a white user bubble, a white primary button), never from a hue. The light theme is the same panel printed on paper: white ground, black ink, the same rules.\n\nThe panel has exactly one live surface: a field of ASCII type marks on a 10 by 14 px cell grid, drawn to canvas. It is Patch's pulse. At rest it drifts slowly and thinly; while Patch is working it thickens and speeds up, filling the band under the chat head and the strip in the sidebar from sparse to dense. Everything else on screen holds still so that this one surface reads as the state of the bot.\n\nTwo typefaces carry the whole interface. Host Grotesk sets UI and display, large and tight where it speaks (the home greeting, Patch's name set vertically along the field rail). Azeret Mono sets everything that is data or machine voice: times, counts, figures, code, logs, status pills and metadata rows. The system rejects the default chat-app look: no glass cards, no gradient orbs, no blue accent.",
+    "keyCharacteristics": [
+      "Pure black ground (light: pure white), one ink, four grey steps.",
+      "Hairline 1px rules instead of shadows or filled cards.",
+      "Colour appears only as state: green ok, amber warn, red error.",
+      "Outlined pills for tags, status and secondary actions; solid ink for the one primary action.",
+      "Mono for data and labels, grotesk for words.",
+      "One live surface, the mark field; every other surface is still."
+    ],
+    "rules": [
+      {
+        "name": "The State-Only Colour Rule",
+        "body": "A hue on screen means the lab or the app is in a state: ok, warn or error. If a coloured element does not report a state, it is wrong. Avatar images are greyscaled (`grayscale(1) contrast(1.08)`) for the same reason.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single Ink Rule",
+        "body": "The accent token equals the text token. Emphasis is made by inverting ink and ground (ink-filled control, ink-filled user bubble), never by introducing a brand hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Is Data Rule",
+        "body": "If it is a number, a time, a path, a key, a status word or code, it is set in Azeret Mono. If it is a sentence or a name, it is set in Host Grotesk. Section labels (\"Chat\", \"Rooms\", \"Household\") are grotesk 12.5px Label Grey, sentence case, untracked.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Regions are separated by a 1px rule at 13% ink; interactive outlines are 1px at 28% ink and go to full ink on hover or selection. A surface never lifts off the page.",
+        "section": "elevation"
+      },
+      {
+        "name": "The One Live Surface Rule",
+        "body": "Motion and texture belong to the mark field alone: canvas, marks ` .·:-=+*#` in Azeret Mono 500 11px on a 10 by 14px cell, density driven by noise and by Patch's working state (4 fps idle, up to 12 fps working; still under reduced motion). It appears in exactly five shapes: the home rail (limb), the sidebar host strip (band), the 28px band under a chat head (band), the sign-in card head (limb, 132px) and the empty-chat and profile glyph (disc, 96 by 84px). Labels laid over the field sit on a solid ground plate (the clock and work-state pill have `background: var(--bg)`; the field's metadata rows sit on a ground panel with a strong top rule).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Ink White (#f4f4f4) on Ground Black (#000000) and invert to Ink Black (#0a0a0a) on Paper White (#ffffff) in the light theme; take every colour from a custom property.",
+      "Do separate regions with a 1px Hairline (13% ink) and outline interactive things with 1px Hairline Strong (28% ink), going to full ink on hover or selection.",
+      "Do set times, counts, figures, code, status pills and metadata keys in Azeret Mono with tabular numerals.",
+      "Do keep a single ink-filled primary action per surface (send, primary button, primary chip).",
+      "Do use square markers (6px in pills, 8px unread) for status, coloured only by state.",
+      "Do keep the mark field on its 10 by 14px cell with the ` .·:-=+*#` ramp, tie its density to Patch's working state, and hold it still under reduced motion.",
+      "Do put any label that overlaps the mark field on a solid ground plate.",
+      "Do keep household features (rooms, calendar, memory) as quiet text-only rows."
+    ],
+    "donts": [
+      "Don't introduce a brand hue or a blue accent; colour outside ok, warn and error is wrong.",
+      "Don't use drop shadows, glass, backdrop blur or decorative gradients; box-shadow is only for the focus ring and 1px or 2px inner rules.",
+      "Don't wrap content in filled, shadowed cards; use hairline-ruled lists and outlines.",
+      "Don't add a second animated or textured surface; the mark field is the only live surface.",
+      "Don't set long text directly on the mark field; the home keeps the texture in its own rail.",
+      "Don't use round status dots or coloured avatar backgrounds.",
+      "Don't set display type in anything but Host Grotesk, or data in anything but Azeret Mono."
+    ]
+  }
+}
