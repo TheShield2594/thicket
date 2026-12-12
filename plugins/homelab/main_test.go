@@ -114,7 +114,8 @@ func fakeProxmox(t *testing.T, posts *[]string) http.Handler {
 
 const tnKey = "1-abcdef"
 
-func fakeTrueNAS(t *testing.T) http.Handler {
+func fakeTrueNAS(t *testing.T, calls ...*[]string) http.Handler {
+	var mu sync.Mutex
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/current" || r.Header.Get("Upgrade") != "websocket" {
 			w.WriteHeader(404)
@@ -171,6 +172,29 @@ func fakeTrueNAS(t *testing.T) http.Handler {
 					map[string]any{"uuid": "a2", "level": "INFO", "klass": "Update", "formatted": "An update is available", "dismissed": false},
 					map[string]any{"uuid": "a3", "level": "WARNING", "klass": "X", "formatted": "old", "dismissed": true},
 				}
+			case req.Method == "app.query":
+				apps := []any{
+					map[string]any{"name": "immich", "state": "CRASHED", "human_version": "1.120.0", "upgrade_available": true},
+					map[string]any{"name": "plex", "state": "RUNNING", "human_version": "1.41.0"},
+				}
+				if len(req.Params) > 0 { // [[["name","=",x]]]
+					want := fmt.Sprint(req.Params[0].([]any)[0].([]any)[2])
+					var kept []any
+					for _, a := range apps {
+						if a.(map[string]any)["name"] == want {
+							kept = append(kept, a)
+						}
+					}
+					apps = kept
+				}
+				res["result"] = apps
+			case strings.HasPrefix(req.Method, "app."):
+				if len(calls) > 0 {
+					mu.Lock()
+					*calls[0] = append(*calls[0], fmt.Sprint(req.Method, " ", req.Params[0]))
+					mu.Unlock()
+				}
+				res["result"] = 42 // a job id
 			case req.Method == "system.info":
 				res["result"] = map[string]any{"hostname": "truenas", "version": "TrueNAS-26.04", "uptime_seconds": 3600.0}
 			default:
@@ -189,6 +213,8 @@ type harness struct {
 	tok     string
 	docker  *fakeDocker
 	pvePost []string
+	tnCalls []string
+	ptCalls []string
 }
 
 func newHarness(t *testing.T, readOnly bool) *harness {
@@ -197,8 +223,10 @@ func newHarness(t *testing.T, readOnly bool) *harness {
 	t.Cleanup(dsrv.Close)
 	psrv := httptest.NewTLSServer(fakeProxmox(t, &h.pvePost))
 	t.Cleanup(psrv.Close)
-	tsrv := httptest.NewServer(fakeTrueNAS(t))
+	tsrv := httptest.NewServer(fakeTrueNAS(t, &h.tnCalls))
 	t.Cleanup(tsrv.Close)
+	ptsrv := httptest.NewServer(fakePortainer(t, &h.ptCalls))
+	t.Cleanup(ptsrv.Close)
 	fp := sha256.Sum256(psrv.Certificate().Raw)
 	envs := map[string]string{
 		"HOMELAB_DOCKER_HOSTS":        "nas=" + strings.Replace(dsrv.URL, "http://", "tcp://", 1),
@@ -207,6 +235,8 @@ func newHarness(t *testing.T, readOnly bool) *harness {
 		"HOMELAB_PROXMOX_FINGERPRINT": hex.EncodeToString(fp[:]),
 		"HOMELAB_TRUENAS_URL":         tsrv.URL,
 		"HOMELAB_TRUENAS_API_KEY":     tnKey,
+		"HOMELAB_PORTAINER_URL":       ptsrv.URL,
+		"HOMELAB_PORTAINER_API_KEY":   ptKey,
 	}
 	if readOnly {
 		envs["HOMELAB_READ_ONLY"] = "true"
@@ -277,20 +307,31 @@ func TestAuth(t *testing.T) {
 func TestToolsListAndReadOnly(t *testing.T) {
 	ts := newHarness(t, false).toolNames()
 	for _, n := range []string{"homelab_overview", "homelab_issues", "docker_containers", "docker_inspect", "docker_logs", "docker_container_action",
-		"proxmox_nodes", "proxmox_guests", "proxmox_storage", "proxmox_failed_tasks", "proxmox_guest_action", "truenas_pools", "truenas_alerts"} {
+		"proxmox_nodes", "proxmox_guests", "proxmox_storage", "proxmox_failed_tasks", "proxmox_guest_action", "truenas_pools", "truenas_alerts",
+		"truenas_apps", "truenas_app_action", "portainer_environments", "portainer_stacks", "portainer_stack_file", "portainer_stack_action",
+		"docker_container_recover", "proxmox_guest_recover", "truenas_app_recover"} {
 		if ts[n] == nil {
 			t.Errorf("missing tool %s", n)
 		}
 	}
 	for n, d := range ts {
 		ro := d["annotations"].(map[string]any)["readOnlyHint"].(bool)
-		if want := !strings.HasSuffix(n, "_action"); ro != want {
+		if want := !strings.HasSuffix(n, "_action") && !strings.HasSuffix(n, "_recover"); ro != want {
 			t.Errorf("%s: readOnlyHint %v, want %v", n, ro, want)
 		}
 	}
+	for n, d := range ts {
+		meta, _ := d["_meta"].(map[string]any)
+		_, hinted := meta[autofixHint]
+		if want := strings.HasSuffix(n, "_recover"); hinted != want {
+			t.Errorf("%s: autofix hint %v, want %v", n, hinted, want)
+		}
+	}
 	ro := newHarness(t, true).toolNames()
-	if ro["docker_container_action"] != nil || ro["proxmox_guest_action"] != nil {
-		t.Error("read-only mode still offers actions")
+	for n, d := range ro {
+		if !d["annotations"].(map[string]any)["readOnlyHint"].(bool) {
+			t.Errorf("read-only mode still offers %s", n)
+		}
 	}
 }
 
@@ -327,7 +368,8 @@ func TestIssues(t *testing.T) {
 		"docker:nas:db:unhealthy", "docker:nas:jellyfin:exited:137", "docker:nas:flaky:restarting",
 		"proxmox:node:pve2:offline", "proxmox:storage:pve1:local-lvm:warning", "proxmox:guest:101:stopped",
 		"proxmox:guest:200:disk:critical", "proxmox:task:UPID:pve1:1",
-		"truenas:pool:tank:DEGRADED", "truenas:pool:tank:scan-errors:2", "truenas:alert:a1",
+		"truenas:pool:tank:DEGRADED", "truenas:pool:tank:scan-errors:2", "truenas:alert:a1", "truenas:app:immich:crashed",
+		"docker:edge-box:grafana:unhealthy",
 	}
 	for _, id := range want {
 		if _, ok := got[id]; !ok {
@@ -529,4 +571,122 @@ func serverFrame(fin bool, op byte, p []byte) []byte {
 		h = binary.BigEndian.AppendUint64(h, uint64(n))
 	}
 	return append(h, p...)
+}
+
+// --- fake Portainer ---
+
+const ptKey = "ptr_secretkey"
+
+func fakePortainer(t *testing.T, calls *[]string) http.Handler {
+	var mu sync.Mutex
+	rec := func(s string) { mu.Lock(); *calls = append(*calls, s); mu.Unlock() }
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/endpoints", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `[{"Id":2,"Name":"Edge Box","Type":2,"Status":1},{"Id":3,"Name":"k8s","Type":5,"Status":1}]`)
+	})
+	mux.HandleFunc("GET /api/endpoints/2/docker/containers/json", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `[{"Names":["/grafana"],"Image":"grafana/grafana","State":"running","Status":"Up 1 hour (unhealthy)","Labels":{"com.docker.compose.project":"monitoring"}}]`)
+	})
+	mux.HandleFunc("POST /api/endpoints/2/docker/containers/{name}/{action}", func(w http.ResponseWriter, r *http.Request) {
+		rec(r.PathValue("action") + " " + r.PathValue("name"))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /api/stacks", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `[{"Id":7,"Name":"monitoring","Type":2,"Status":1,"EndpointId":2,"Env":[{"name":"GF_ADMIN_PASSWORD","value":"s3cret"}]}]`)
+	})
+	mux.HandleFunc("GET /api/stacks/7/file", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"StackFileContent":"services:\n  grafana:\n    image: grafana/grafana\n    environment:\n      GF_SECURITY_ADMIN_PASSWORD: hunter2\n      GF_DB: ${DB}\n"}`)
+	})
+	mux.HandleFunc("PUT /api/stacks/7", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		rec(fmt.Sprintf("redeploy 7 endpoint=%s pull=%v env=%v", r.URL.Query().Get("endpointId"), body["pullImage"], body["env"]))
+		fmt.Fprint(w, `{}`)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-API-Key") != ptKey {
+			w.WriteHeader(401)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func TestPortainer(t *testing.T) {
+	h := newHarness(t, false)
+	out, _ := h.call("docker_containers", map[string]any{"host": "edge-box"})
+	if !strings.Contains(out, `"name": "grafana"`) {
+		t.Fatalf("portainer environment as a docker host: %s", out)
+	}
+	if out, isErr := h.call("docker_container_action", map[string]any{"container": "grafana", "action": "restart"}); isErr {
+		t.Fatal(out)
+	}
+	out, _ = h.call("portainer_stacks", nil)
+	if !strings.Contains(out, `"environment": "Edge Box"`) || !strings.Contains(out, "GF_ADMIN_PASSWORD") || strings.Contains(out, "s3cret") {
+		t.Errorf("stacks (names, never values): %s", out)
+	}
+	out, _ = h.call("portainer_stack_file", map[string]any{"stack": "monitoring"})
+	if strings.Contains(out, "hunter2") || !strings.Contains(out, "${DB}") || !strings.Contains(out, "[hidden]") {
+		t.Errorf("stack file should hide secrets: %s", out)
+	}
+	if out, isErr := h.call("portainer_stack_action", map[string]any{"stack": "7", "action": "redeploy"}); isErr {
+		t.Fatal(out)
+	}
+	want := []string{"restart grafana", "redeploy 7 endpoint=2 pull=true env=[map[name:GF_ADMIN_PASSWORD value:s3cret]]"}
+	if fmt.Sprint(h.ptCalls) != fmt.Sprint(want) {
+		t.Errorf("portainer calls: %v", h.ptCalls)
+	}
+	out, _ = h.call("portainer_environments", nil)
+	if !strings.Contains(out, `"docker_host": "edge-box"`) || !strings.Contains(out, `"type": "kubernetes"`) {
+		t.Errorf("environments: %s", out)
+	}
+}
+
+func TestRecover(t *testing.T) {
+	h := newHarness(t, false)
+	for i := range 3 {
+		if out, isErr := h.call("docker_container_recover", map[string]any{"container": "jellyfin", "action": "start"}); isErr {
+			t.Fatalf("recovery %d: %s", i, out)
+		}
+	}
+	out, isErr := h.call("docker_container_recover", map[string]any{"container": "jellyfin", "action": "start"})
+	if !isErr || !strings.Contains(out, "real fix") {
+		t.Fatalf("a 4th recovery in an hour must be refused: %s", out)
+	}
+	if out, isErr := h.call("docker_container_recover", map[string]any{"container": "jellyfin", "action": "stop"}); !isErr {
+		t.Errorf("recover must not stop: %s", out)
+	}
+	if len(h.docker.actions) != 3 {
+		t.Errorf("actions: %v", h.docker.actions)
+	}
+	if out, isErr := h.call("proxmox_guest_recover", map[string]any{"guest": "opnsense"}); isErr {
+		t.Fatal(out)
+	}
+	if len(h.pvePost) != 1 || h.pvePost[0] != "/nodes/pve1/qemu/101/status/start" {
+		t.Errorf("posts: %v", h.pvePost)
+	}
+	if out, isErr := h.call("truenas_app_recover", map[string]any{"app": "immich", "action": "redeploy"}); isErr {
+		t.Fatal(out)
+	}
+	if out, isErr := h.call("truenas_app_recover", map[string]any{"app": "nope", "action": "start"}); !isErr {
+		t.Errorf("unknown app accepted: %s", out)
+	}
+	if out, isErr := h.call("truenas_app_recover", map[string]any{"app": "immich", "action": "stop"}); !isErr {
+		t.Errorf("recover must not stop: %s", out)
+	}
+	if fmt.Sprint(h.tnCalls) != "[app.redeploy immich]" {
+		t.Errorf("truenas calls: %v", h.tnCalls)
+	}
+	out, _ = h.call("truenas_apps", nil)
+	if !strings.Contains(out, `"state": "crashed"`) || !strings.Contains(out, `"upgrade_available": true`) {
+		t.Errorf("apps: %s", out)
+	}
+}
+
+func TestRedactCompose(t *testing.T) {
+	in := "x:\n  DB_PASSWORD: abc\n  - API_KEY=xyz\n  PASS: ${FROM_ENV}\n  image: foo\n"
+	out := redactCompose(in)
+	if strings.Contains(out, "abc") || strings.Contains(out, "xyz") || !strings.Contains(out, "${FROM_ENV}") || !strings.Contains(out, "image: foo") {
+		t.Fatal(out)
+	}
 }

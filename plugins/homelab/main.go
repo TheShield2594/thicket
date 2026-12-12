@@ -28,8 +28,8 @@ func main() {
 		log.Printf("homelab: configuration problems: %v", err)
 	}
 	l := newLab(cfg, err)
-	log.Printf("homelab plugin %s listening on %s: %d docker host(s), proxmox %v, truenas %v",
-		version, addr, len(cfg.Docker), cfg.Proxmox != nil, cfg.TrueNAS != nil)
+	log.Printf("homelab plugin %s listening on %s: %d docker host(s), proxmox %v, truenas %v, portainer %v",
+		version, addr, len(cfg.Docker), cfg.Proxmox != nil, cfg.TrueNAS != nil, cfg.Portainer != nil)
 	s := &server{tokenFile: env("HOMELAB_TOKEN_FILE", "/plugin-auth/token"), lab: l}
 	log.Fatal(http.ListenAndServe(addr, s.handler()))
 }

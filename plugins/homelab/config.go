@@ -21,6 +21,7 @@ type config struct {
 	Docker      []dockerHost
 	Proxmox     *apiTarget
 	TrueNAS     *apiTarget
+	Portainer   *apiTarget
 	WarnPercent float64 // storage at or above this is an issue
 	ReadOnly    bool    // no tools that change anything are offered
 }
@@ -28,7 +29,7 @@ type config struct {
 // apiTarget is one Proxmox or TrueNAS server.
 type apiTarget struct {
 	URL    string
-	Secret string // Proxmox: user@realm!tokenid=uuid; TrueNAS: an API key
+	Secret string // Proxmox: user@realm!tokenid=uuid; TrueNAS, Portainer: an API key
 	TLS    *tls.Config
 }
 
@@ -53,6 +54,7 @@ func loadConfig(getenv func(string) string) (*config, error) {
 	}{
 		{"PROXMOX", "TOKEN", &c.Proxmox},
 		{"TRUENAS", "API_KEY", &c.TrueNAS},
+		{"PORTAINER", "API_KEY", &c.Portainer},
 	} {
 		url := strings.TrimRight(strings.TrimSpace(getenv("HOMELAB_"+t.name+"_URL")), "/")
 		if url == "" {

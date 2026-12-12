@@ -11,15 +11,17 @@ import (
 
 // lab is everything the plugin was configured to watch.
 type lab struct {
-	cfg     *config
-	cfgErr  error
-	docker  []*docker
-	proxmox *proxmox
-	truenas *truenas
+	cfg       *config
+	cfgErr    error
+	docker    []*docker
+	proxmox   *proxmox
+	truenas   *truenas
+	portainer *portainer
+	guard     *recoverGuard
 }
 
 func newLab(cfg *config, cfgErr error) *lab {
-	l := &lab{cfg: cfg, cfgErr: cfgErr}
+	l := &lab{cfg: cfg, cfgErr: cfgErr, guard: newRecoverGuard()}
 	for _, h := range cfg.Docker {
 		l.docker = append(l.docker, newDocker(h))
 	}
@@ -29,10 +31,34 @@ func newLab(cfg *config, cfgErr error) *lab {
 	if cfg.TrueNAS != nil {
 		l.truenas = newTrueNAS(cfg.TrueNAS)
 	}
+	if cfg.Portainer != nil {
+		l.portainer = newPortainer(cfg.Portainer)
+	}
 	return l
 }
 
-func (l *lab) configured() bool { return len(l.docker) > 0 || l.proxmox != nil || l.truenas != nil }
+func (l *lab) configured() bool {
+	return len(l.docker) > 0 || l.proxmox != nil || l.truenas != nil || l.portainer != nil
+}
+
+// hasDocker reports whether any Docker host is set up, directly or
+// through Portainer.
+func (l *lab) hasDocker() bool { return len(l.docker) > 0 || l.portainer != nil }
+
+// dockers is every Docker host: those set up directly, then Portainer's
+// Docker environments. err is Portainer's, if it couldn't be asked.
+func (l *lab) dockers(ctx context.Context) ([]*docker, error) {
+	if l.portainer == nil {
+		return l.docker, nil
+	}
+	taken := map[string]bool{}
+	for _, d := range l.docker {
+		taken[d.host.Name] = true
+	}
+	envs, err := l.portainer.dockers(ctx, taken)
+	all := append(append([]*docker{}, l.docker...), envs...)
+	return all, err
+}
 
 // issue is one thing that's wrong right now. Its id and text stay the
 // same while the problem does, so Thicket's triggers (which fire on new
@@ -59,7 +85,11 @@ func (l *lab) issues(ctx context.Context) []issue {
 		all = append(all, is...)
 		mu.Unlock()
 	}
-	for _, d := range l.docker {
+	ds, err := l.dockers(ctx)
+	if err != nil {
+		add(unreachable("portainer", "portainer", err))
+	}
+	for _, d := range ds {
 		wg.Go(func() { add(l.dockerIssues(ctx, d)...) })
 	}
 	if l.proxmox != nil {
@@ -206,12 +236,17 @@ func (l *lab) truenasIssues(ctx context.Context) []issue {
 	var (
 		pools  []tnPool
 		alerts []tnAlert
+		apps   []tnApp
 	)
 	err := n.session(ctx, func(call func(string, []any, any) error) error {
 		if err := call("pool.query", nil, &pools); err != nil {
 			return err
 		}
-		return call("alert.list", nil, &alerts)
+		if err := call("alert.list", nil, &alerts); err != nil {
+			return err
+		}
+		_ = call("app.query", nil, &apps) // apps are optional (no apps pool, older release)
+		return nil
 	})
 	if err != nil {
 		return []issue{unreachable("truenas", "truenas", err)}
@@ -226,6 +261,11 @@ func (l *lab) truenasIssues(ctx context.Context) []issue {
 		}
 		if p.Scan != nil && p.Scan.Errors > 0 {
 			out = append(out, issue{ID: fmt.Sprintf("truenas:pool:%s:scan-errors:%d", p.Name, p.Scan.Errors), Source: "truenas", Severity: "warning", Summary: fmt.Sprintf("the last %s of pool %s found %d errors", strings.ToLower(p.Scan.Function), p.Name, p.Scan.Errors)})
+		}
+	}
+	for _, a := range apps {
+		if strings.EqualFold(a.State, "CRASHED") {
+			out = append(out, issue{ID: "truenas:app:" + a.Name + ":crashed", Source: "truenas", Severity: "critical", Summary: "TrueNAS app " + a.Name + " has crashed", Hint: "read its container logs; a redeploy often brings it back"})
 		}
 	}
 	for _, a := range alerts {
@@ -249,11 +289,18 @@ func (l *lab) overview(ctx context.Context) map[string]any {
 		wg sync.WaitGroup
 	)
 	set := func(k string, v any) { mu.Lock(); out[k] = v; mu.Unlock() }
-	if len(l.docker) > 0 {
+	if l.hasDocker() {
 		wg.Go(func() {
 			var hosts []map[string]any
-			for _, d := range l.docker {
+			ds, perr := l.dockers(ctx)
+			if perr != nil {
+				hosts = append(hosts, map[string]any{"host": "portainer", "error": perr.Error()})
+			}
+			for _, d := range ds {
 				h := map[string]any{"host": d.host.Name}
+				if d.via != "" {
+					h["via"] = d.via
+				}
 				cs, err := d.containers(ctx)
 				if err != nil {
 					h["error"] = err.Error()
@@ -319,6 +366,13 @@ func (l *lab) overview(ctx context.Context) map[string]any {
 				}
 				tv["pools"] = v
 			}
+			if as, err := l.truenas.apps(ctx); err == nil {
+				counts := map[string]int{}
+				for _, a := range as {
+					counts[strings.ToLower(a.State)]++
+				}
+				tv["apps"] = counts
+			}
 			set("truenas", tv)
 		})
 	}
@@ -338,22 +392,26 @@ func (l *lab) overview(ctx context.Context) map[string]any {
 // findContainer resolves which Docker host a container is on: the host
 // given, the only host there is, or the one host that has it.
 func (l *lab) findContainer(ctx context.Context, host, name string) (*docker, error) {
-	if len(l.docker) == 0 {
-		return nil, fmt.Errorf("no Docker hosts are set up (HOMELAB_DOCKER_HOSTS)")
+	all, perr := l.dockers(ctx)
+	if len(all) == 0 {
+		if perr != nil {
+			return nil, perr
+		}
+		return nil, fmt.Errorf("no Docker hosts are set up (HOMELAB_DOCKER_HOSTS or HOMELAB_PORTAINER_URL)")
 	}
 	if host != "" {
-		for _, d := range l.docker {
+		for _, d := range all {
 			if strings.EqualFold(d.host.Name, host) {
 				return d, nil
 			}
 		}
 		return nil, fmt.Errorf("no Docker host named %q (have: %s)", host, l.dockerNames())
 	}
-	if len(l.docker) == 1 {
-		return l.docker[0], nil
+	if len(all) == 1 {
+		return all[0], nil
 	}
 	var found []*docker
-	for _, d := range l.docker {
+	for _, d := range all {
 		cs, err := d.containers(ctx)
 		if err != nil {
 			continue
@@ -378,6 +436,14 @@ func (l *lab) dockerNames() string {
 	var ns []string
 	for _, d := range l.docker {
 		ns = append(ns, d.host.Name)
+	}
+	if l.portainer != nil {
+		for _, d := range l.portainer.cached() {
+			ns = append(ns, d.host.Name)
+		}
+		if len(ns) == 0 {
+			ns = append(ns, "Portainer's environments")
+		}
 	}
 	return strings.Join(ns, ", ")
 }
