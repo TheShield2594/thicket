@@ -1,6 +1,6 @@
 ---
 name: Thicket
-description: A self-hosted homelab bot's web app, built as a black instrument panel with one live field of type marks.
+description: A self-hosted homelab bot's web app, built as a call with Patch on a black stage of Bayer-dithered smoke.
 colors:
   ground-black: "#000000"
   panel-black: "#0c0c0c"
@@ -178,13 +178,15 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Instrument Panel"**
+**Creative North Star: "The Call"**
 
-Thicket is a black instrument panel that sits on a second monitor beside the rack. White ink on a pure black ground, four grey steps between them, and nothing that pretends to be a physical card. Structure comes from 1px hairlines; emphasis comes from inverting ink and ground (a white user bubble, a white primary button), never from a hue. The light theme is the same panel printed on paper: white ground, black ink, the same rules.
+Thicket is a video call with Patch. Patch sits in the middle of a pure black stage, drawn as a lit sphere with two eyes in Bayer-dithered white, with thin wisps of dithered smoke drifting behind. The look follows a dithered print poster: a bright/dim mono counter top left (open issues / watched things), an outlined mono pill top right (the render mode), Patch's name set huge and vertical up the left edge, and a hairline-ruled mono metadata table at the bottom right (state, lab, autofix, memory). Patch's latest line sits in a caption box bottom left, like subtitles.
 
-The panel has exactly one live surface: a field of ASCII type marks on a 10 by 14 px cell grid, drawn to canvas. It is Patch's pulse. At rest it drifts slowly and thinly; while Patch is working it thickens and speeds up, filling the band under the chat head and the strip in the sidebar from sparse to dense. Everything else on screen holds still so that this one surface reads as the state of the bot.
+The stage is the one live surface. Patch blinks and glances around; their eyes narrow when the lab has a critical issue; their mouth moves while they speak, and the frame rate rises while they talk. The pill cycles the rendering: Bayer 4×4 (default), Bayer 8×8, and ASCII (the ramp ` .:-=+*#%@` on a 7 by 12 px cell). Everything outside the stage holds still.
 
-Two typefaces carry the whole interface. Host Grotesk sets UI and display, large and tight where it speaks (the home greeting, Patch's name set vertically along the field rail). Azeret Mono sets everything that is data or machine voice: times, counts, figures, code, logs, status pills and metadata rows. The system rejects the default chat-app look: no glass cards, no gradient orbs, no blue accent.
+Under the stage a bar holds the composer and five square controls (Chat, Lab, Routines, Memory, Settings). Each control opens one side panel; the stage stays put. The stage is always dark, whatever the theme, because the dither is white ink on black; panels and dialogs follow the light or dark theme.
+
+Two typefaces carry the whole interface. Host Grotesk sets UI and display (Patch's vertical name, the caption). Azeret Mono sets everything that is data or machine voice: the counter, pill, state, metadata table, control labels, times, code and logs. The system rejects the default chat-app look: no glass cards, no gradient orbs, no blue accent.
 
 **Key Characteristics:**
 - Pure black ground (light: pure white), one ink, four grey steps.
@@ -192,7 +194,7 @@ Two typefaces carry the whole interface. Host Grotesk sets UI and display, large
 - Colour appears only as state: green ok, amber warn, red error.
 - Outlined pills for tags, status and secondary actions; solid ink for the one primary action.
 - Mono for data and labels, grotesk for words.
-- One live surface, the mark field; every other surface is still.
+- One live surface, the stage; every other surface is still.
 
 ## Colors
 
@@ -200,22 +202,22 @@ A monochrome panel: black ground, white ink, four greys, and three state hues th
 
 ### Primary
 - **Ink White** (#f4f4f4): All primary text, and the inverted fill for the single primary action on a surface (send, primary button, primary chip, user bubble, selected segment, switch track). It is the accent; there is no other.
-- **Ground Black** (#000000): Page, sidebar, panes, sheets and cards share one ground. Also the text colour on ink-filled controls.
+- **Ground Black** (#000000): Page, panels, sheets and cards share one ground. Also the text colour on ink-filled controls.
 
 ### Neutral
 - **Panel Black** (#0c0c0c): Input wells (search, composer, fields) and Patch's chat bubble. The only raised tone, and it is raised by a rule, not a shadow.
 - **Well Black** (#181818): Hover fill on rows, icon buttons and tools; avatar fill; meter track.
 - **Code Black** (#141414): Inline code and code blocks.
-- **Ink Grey** (#c2c2c2): Secondary text: descriptions, chip and pill labels, quiet household rows.
+- **Ink Grey** (#c2c2c2): Secondary text: descriptions, chip and pill labels.
 - **Label Grey** (#8f8f8f): Tertiary text: timestamps, placeholders, section labels, metadata keys.
 - **Hairline** (rgba(255,255,255,0.13)) and **Hairline Strong** (rgba(255,255,255,0.28)): Every divider and outline. Hairline separates regions; Hairline Strong outlines interactive things (pills, chips, avatars, the active row).
 - **Field Rule Grey** (#6e6e6e): The resting border on text inputs, solid so that input edges hold at least 3:1 against the ground.
 - **Ink Wash** (rgba(255,255,255,0.08)): Fill for the selected row, pressed icon button and current settings tab.
-- **Mark White** (#ffffff): The mark field's ink; drawn at 45 to 100% alpha by density.
+- **Mark White** (#ffffff): The stage's ink (`--tile-ink`), on `--tile-ground` black; dither pixels are fully on or off.
 
 ### State
 - **State OK** (#3ddc84): Live link, online dot on an avatar, a run that ran.
-- **State Warn** (#f5b83d): Something needs the owner (missing model key, calendar warning). Used as a 6px square and as a 60% border on the actionable pill.
+- **State Warn** (#f5b83d): Something needs the owner (missing model key, a warning-level issue). Used as a 6px square and as a 60% border on the actionable pill.
 - **State Error** (#ff6363): Failed sends, failed runs, invalid fields, recording, destructive chips.
 
 ### Light theme (paper)
@@ -230,32 +232,33 @@ The light theme inverts rather than re-themes: **Paper White** (#ffffff) ground,
 
 **Display and UI font:** Host Grotesk (variable 300 to 800, self-hosted woff2), falling back to ui-sans-serif and system-ui. Tight negative tracking at large sizes gives the poster weight; at UI sizes it stays neutral.
 
-**Data and label font:** Azeret Mono (variable 300 to 800, self-hosted woff2), falling back to ui-monospace. It is the machine's voice: every time, count, figure, path, code block, status pill, key in a metadata row and the mark field's own glyphs. Numerals are tabular wherever they appear.
+**Data and label font:** Azeret Mono (variable 300 to 800, self-hosted woff2), falling back to ui-monospace. It is the machine's voice: every time, count, figure, path, code block, status pill, key in a metadata row and the ASCII render's glyphs. Numerals are tabular wherever they appear.
 
 ### Hierarchy
-- **Display** (500, clamp(88px, 15vh, 156px), line-height 0.9, -0.045em): Patch's name set vertically along the home field rail. One per screen, home only.
-- **Headline** (600, clamp(32px, 3.6vw, 48px), line-height 1.05, -0.035em, balanced wrap): The home greeting. Smaller relatives use the same weight and tight tracking: sign-in title 28px/-0.03em, empty-chat title 24px/-0.025em, settings heading 21px/-0.02em, profile name 20px/-0.02em, sheet title 19px/-0.02em.
+- **Display** (500, clamp(88px, 15vh, 156px), line-height 0.9, -0.045em): Patch's name set vertically up the stage's left edge. One per screen.
+- **Headline** (600, clamp(32px, 3.6vw, 48px), line-height 1.05, -0.035em, balanced wrap): The sign-in welcome. Smaller relatives use the same weight and tight tracking: sign-in title 28px/-0.03em, empty-chat title 24px/-0.025em, settings heading 21px/-0.02em, profile name 20px/-0.02em, sheet title 19px/-0.02em.
 - **Title** (600, 15 to 15.5px, -0.01em): Pane heads, section titles, the brand word, sprig names on cards.
 - **Body** (400, 14.5px, line-height 1.5; 1.55 inside bubbles; 15px under 820px): Messages, descriptions, settings copy. Measures cap at 760px for the feed and composer, 640px or 84% for a bubble.
 - **Body Strong** (560): Names in rows, labels, primary buttons. 560 is the house semibold for UI; 600 is reserved for titles.
 - **Secondary text** (12 to 13.5px, Ink Grey or Label Grey): Row previews, hints, small descriptions.
 - **Label** (Azeret Mono 500, 12px, line-height 1): Status pills, the work-state pill, metadata rows (12.5px), timestamps (11 to 11.5px), kbd hints (11px).
-- **Figure** (Azeret Mono 500 to 600, 22px, -0.02em): The home clock, stat tiles, calendar day numbers.
+- **Figure** (Azeret Mono 600, 28px, -0.02em): The stage counter (bright open issues / dim total watched).
 - **Code** (Azeret Mono, 12.5px, line-height 1.55; inline 0.88em): Code blocks and inline code.
 
 ### Named Rules
-**The Mono Is Data Rule.** If it is a number, a time, a path, a key, a status word or code, it is set in Azeret Mono. If it is a sentence or a name, it is set in Host Grotesk. Section labels ("Chat", "Rooms", "Household") are grotesk 12.5px Label Grey, sentence case, untracked.
+**The Mono Is Data Rule.** If it is a number, a time, a path, a key, a status word or code, it is set in Azeret Mono. If it is a sentence or a name, it is set in Host Grotesk. Section labels ("Relationship", "Facts") are grotesk 12.5px Label Grey, sentence case, untracked.
 
 ## Layout
 
-Desktop-first app shell at 100dvh with no page scroll; each region scrolls on its own.
+Desktop-first call at 100dvh with no page scroll; the panel scrolls on its own.
 
-- **Shell:** Sidebar (300px; 280px at or below 1280px) with a hairline right rule, then the main area. The details panel is 336px (300px at or below 1280px) on the right, hairline left rule.
-- **Home:** A content column (max 820px, padding clamp(28px, 9vh, 96px) top, clamp(20px, 5%, 64px) sides) beside the field rail (clamp(300px, 30%, 440px)), so text never sits on the texture. The composer is pinned at the bottom of the column above a hairline. The rail hides at or below 1100px.
-- **Chat:** Pane head (min-height 64px) over a 28px mark band, then the feed (max 760px, centred) and the composer (max 760px). Up to three panes sit side by side, split by hairlines; the focused pane gets a 2px ink underline on its head.
-- **Settings:** A sheet (max 1000 by 720px) with a 236px section rail and one section shown at a time.
-- **Breakpoints:** 1280px (narrower rails), 1100px (details become an overlay; field rail hides), 820px (single column: sidebar is home, a chat replaces it; body 15px), 720px (settings goes full-screen with a horizontal tab strip).
-- **Rhythm:** Small, tight steps: 2px between list rows, 6 to 8px inside groups, 10 to 12px around controls, 14 to 20px padding inside regions, 28px between settings groups, 44px under the home hero. The mark field's 10 by 14px cell is the texture's grid, not a layout grid.
+- **Call:** The main column (stage over bar, 14px padding) beside one optional side panel (clamp(340px, 30vw, 460px), hairline left rule). The open panel is remembered.
+- **Stage:** Fills the main column; 1px Hairline Strong frame; canvas behind absolutely placed chrome: counter and pill top, state pill under the pill, vertical name left, caption and metadata table along the bottom (caption grows, table 300px).
+- **Bar:** The composer (grows) and the control group (five 72 by 54px square controls, mono labels under icons, the active one ink-filled). The composer is built once and never re-rendered, so typing survives panel changes.
+- **Panels:** Head (58px, mono uppercase title, close) over a scrolling body with 22px between groups.
+- **Settings:** A sheet (max 1000 by 720px) with a 236px section rail, Patch first (Homelab: fix common problems on its own).
+- **Breakpoints:** 1100px (stage bottom stacks to one column), 900px (phone: the stage, the open panel and the bar stack; with a panel open the stage shrinks to 30dvh and hides the caption, name and table; controls stretch to equal widths).
+- **Rhythm:** 6 to 8px inside groups, 12 to 16px around controls, 18 to 22px inside regions. The dither cell (4px Bayer 4×4, 3px Bayer 8×8, 7 by 12px ASCII) is the texture's grid, not a layout grid.
 
 ## Elevation & Depth
 
@@ -270,7 +273,7 @@ Flat. There are no drop shadows anywhere; depth comes from hairline rules and th
 ### Named Rules
 **The Hairline Rule.** Regions are separated by a 1px rule at 13% ink; interactive outlines are 1px at 28% ink and go to full ink on hover or selection. A surface never lifts off the page.
 
-**The One Live Surface Rule.** Motion and texture belong to the mark field alone: canvas, marks ` .·:-=+*#` in Azeret Mono 500 11px on a 10 by 14px cell, density driven by noise and by Patch's working state (4 fps idle, up to 12 fps working; still under reduced motion). It appears in exactly five shapes: the home rail (limb), the sidebar host strip (band), the 28px band under a chat head (band), the sign-in card head (limb, 132px) and the empty-chat and profile glyph (disc, 96 by 84px). Labels laid over the field sit on a solid ground plate (the clock and work-state pill have `background: var(--bg)`; the field's metadata rows sit on a ground panel with a strong top rule).
+**The One Live Surface Rule.** Motion and texture belong to the stage alone: one canvas, rendered at a coarse grid and scaled with `image-rendering: pixelated` (Bayer) or drawn as Azeret Mono glyphs (ASCII). About 15 fps idle, 24 while Patch speaks, paused when the tab is hidden, a single still frame under reduced motion. Labels over the stage sit on a solid ground plate with a hairline border (counter, pill, state, caption, table), so text never sits on raw texture.
 
 ## Shapes
 
@@ -279,7 +282,7 @@ Small, consistent radii and true pills; no sharp-cornered cards and no large sof
 - **Gently rounded** controls and wells: 6px (small buttons, row split button), 8px (rows, inputs, icon buttons, code blocks, toasts), 10px (bubbles, cards, the host strip), 12px (composer, sheets, sign-in card, settings dialog).
 - **Pills** (999px): status pills, chips, tags (11px radius), buttons, segmented control, switch track, load-more.
 - **Avatars:** a softened square (22% radius) with a 1px Hairline Strong border and a single initial; the same squircle holds view marks, provider icons and detail icons.
-- **Square signals:** status markers are hard squares, not dots: 6px squares in pills, 8px unread square, the avatar online marker, calendar dots, the 10 by 14px brand mark (one field cell) and the boot indicator, and the 5 by 7px typing marks that blink in steps. The switch thumb is the one round mark.
+- **Square signals:** status markers are hard squares, not dots: 6px squares in pills, 8px unread square, the avatar online marker, the 10 by 14px brand mark (one field cell) and the boot indicator, and the 5 by 7px typing marks that blink in steps. The switch thumb is the one round mark.
 - Icons are 18px line icons (stroke 1.6, round caps), inline SVG, currentColor.
 
 ## Components
@@ -306,17 +309,18 @@ Ink-filled for the one primary action, outlined for the rest.
 
 ### Navigation and lists
 - **Row** (`.row`): 8px by 10px, 8px radius; name in Body Strong, mono time, Label Grey preview; hover Well Black; active Ink Wash plus inner outline; unread is an 8px ink square.
-- **Quiet group**: household rows (rooms, calendar, memory) drop avatars, previews and times and set names in 400 Ink Grey 13.5px under a hairline.
-- **Idea list** (`.idea`): hairline-ruled rows on the home with title left, Label Grey description right and a trailing arrow that nudges 2px on hover. No cards.
+- **Suggestion list**: hairline-ruled rows with title left, Label Grey description right and a trailing arrow that nudges 2px on hover. No cards.
 
-### Chat
-- **Bot bubble**: Panel Black fill, 1px hairline, 10px radius, 10 by 14px padding. Pinned: ink border. Failed: Error border.
-- **User bubble**: Ink White fill, Ground text, no border.
+### Transcript
+- **Message**: an article under a hairline top rule, with a mono speaker label ("patch" in ink, "you" in Label Grey) and time over the body; no bubbles. A pin mark shows beside the label when pinned.
 - **Stamp row**: mono 11px time plus 28px actions, revealed on hover or focus (always visible on touch).
-- **Typing**: three 5 by 7px ink marks blinking in steps inside a bot bubble shape.
+- **Typing**: three 5 by 7px ink marks blinking in steps under Patch's label.
 
-### Signature: the mark field rail
-The home's right rail: the limb-shaped field fills it, a mono figure clock and the work-state pill sit on ground plates at the top, Patch's name runs vertically up the left edge in Display type, and a ground panel at the foot holds hairline-ruled metadata rows (mono key in Label Grey, value in ink): link, memories, last word.
+### Signature: the call stage
+
+Patch's sphere is lit from the upper left (diffuse, a hard specular highlight, a faint rim), centred a little right of middle so the vertical name has room. Two dark eyes blink every few seconds and drift toward where Patch is looking; with a critical issue they narrow. The mouth is a dark slit that opens while a reply plays or streams. Smoke is thin dithered contour lines, not fill, densest toward the right and fading at the left. On a phone the sphere sits higher and further right.
+
+The transcript panel sets each message as an article with a mono speaker label ("you", "patch") and the body below; Patch's messages carry copy, pin and remember actions. The Lab panel lists issues as hairline-ruled rows with a state square, the target in mono, and "Look into it" / "Fix it" chips; hosts, guests and pools follow as mono rows with thin meters.
 
 ### Avatars
 22% squircle, Well Black fill, 1px Hairline Strong border, initial at 42% of size in weight 560; photos greyscaled. Online marker is a square of State OK with a 2px ground border.
@@ -329,15 +333,15 @@ The home's right rail: the limb-shaped field fills it, a mono figure clock and t
 - **Do** set times, counts, figures, code, status pills and metadata keys in Azeret Mono with tabular numerals.
 - **Do** keep a single ink-filled primary action per surface (send, primary button, primary chip).
 - **Do** use square markers (6px in pills, 8px unread) for status, coloured only by state.
-- **Do** keep the mark field on its 10 by 14px cell with the ` .·:-=+*#` ramp, tie its density to Patch's working state, and hold it still under reduced motion.
-- **Do** put any label that overlaps the mark field on a solid ground plate.
-- **Do** keep household features (rooms, calendar, memory) as quiet text-only rows.
+- **Do** keep the stage's dither strictly two-tone (Bayer threshold, no anti-aliasing), tie its motion to Patch's state, and hold it still under reduced motion.
+- **Do** put any label that overlaps the stage on a solid ground plate.
+- **Do** keep Patch centred and the panels secondary: the call is the product.
 
 ### Don't:
 - **Don't** introduce a brand hue or a blue accent; colour outside ok, warn and error is wrong.
 - **Don't** use drop shadows, glass, backdrop blur or decorative gradients; box-shadow is only for the focus ring and 1px or 2px inner rules.
 - **Don't** wrap content in filled, shadowed cards; use hairline-ruled lists and outlines.
-- **Don't** add a second animated or textured surface; the mark field is the only live surface.
-- **Don't** set long text directly on the mark field; the home keeps the texture in its own rail.
+- **Don't** add a second animated or textured surface; the stage is the only live surface.
+- **Don't** set long text directly on the stage; long replies belong in the Chat panel, the caption shows the latest line.
 - **Don't** use round status dots or coloured avatar backgrounds.
 - **Don't** set display type in anything but Host Grotesk, or data in anything but Azeret Mono.
