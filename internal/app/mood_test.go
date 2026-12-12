@@ -55,7 +55,7 @@ func TestReplyMoodsDriveTheAvatar(t *testing.T) {
 	}
 	judge.drift.Store(true)
 	e.HandleIncoming(ctx, dm("juni, how's the garden?"))
-	if out := fc.take(); len(out) != 1 || out[0].persona != "Juni" {
+	if out := fc.take(); len(out) != 1 || out[0].persona != "Patch" {
 		t.Fatalf("reply: %+v", out)
 	}
 	fm.mu.Lock()

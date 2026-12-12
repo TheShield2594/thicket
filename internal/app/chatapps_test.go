@@ -225,7 +225,7 @@ func TestBadDiscordTokenIsNotKept(t *testing.T) {
 	}
 }
 
-// Juni's tool: it asks for the token (which then connects), and connects
+// Patch's tool: it asks for the token (which then connects), and connects
 // from a token that was stored under another name earlier.
 func TestConnectChatAppTool(t *testing.T) {
 	r := newChatRig(t)

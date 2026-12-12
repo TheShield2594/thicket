@@ -56,7 +56,7 @@ func TestSprigOwnedSkills(t *testing.T) {
 		t.Fatalf("mirrored skill: %+v %v", k, err)
 	}
 
-	// Pip sees its own skill and the shared one; Juni only the shared one.
+	// Pip sees its own skill and the shared one; Patch only the shared one.
 	e.HandleIncoming(ctx, dm("Pip, hello"))
 	fc.take()
 	if p := systemPromptOf(lastChatReq(fm)); !strings.Contains(p, "- pip-tea (yours only): Pip's tea.") || !strings.Contains(p, "- briefing: Morning briefing.") {
@@ -65,7 +65,7 @@ func TestSprigOwnedSkills(t *testing.T) {
 	e.HandleIncoming(ctx, dm("Juniper, hello"))
 	fc.take()
 	if p := systemPromptOf(lastChatReq(fm)); strings.Contains(p, "pip-tea") || !strings.Contains(p, "- briefing:") {
-		t.Fatalf("Juni's index:\n%s", p)
+		t.Fatalf("Patch's index:\n%s", p)
 	}
 	e.HandleIncoming(ctx, dm("Juniper, use skill pip-tea"))
 	fc.take()
@@ -231,7 +231,7 @@ func TestMemberTeachesOwnSprig(t *testing.T) {
 	if r := lastToolResult(fm); !strings.Contains(r, "only the owner or an admin") {
 		t.Fatalf("member changed a promoted skill: %s", r)
 	}
-	// Juni (a family sprig) isn't offered it, and the member can't save
+	// Patch (a family sprig) isn't offered it, and the member can't save
 	// to the shared library through her.
 	say("Juniper, hello")
 }

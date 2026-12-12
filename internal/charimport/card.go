@@ -90,7 +90,7 @@ func loadCard(path string) (*Draft, error) {
 	}
 	if len(c.Personality.Traits) == 0 {
 		c.Personality.Traits = []string{"true to the character in the background"}
-		d.Notes = append(d.Notes, "no short trait list in the card, so traits are a placeholder: tell Juni which 3-4 traits fit")
+		d.Notes = append(d.Notes, "no short trait list in the card, so traits are a placeholder: tell Patch which 3-4 traits fit")
 	}
 	examples := cleanExamples(fill(data.MesExample), name)
 	c.Voice.Style = defaultVoice(name, examples != "")

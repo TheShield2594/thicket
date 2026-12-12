@@ -502,7 +502,7 @@ func budgetReply(t *turn, be *llm.BudgetError) string {
 	if !be.Resets.IsZero() {
 		when = " until " + be.Resets.In(t.user.Location()).Format("Monday 2 January")
 	}
-	return fmt.Sprintf("I've used my own %s spending cap (%s), so I'm resting%s. Ask Juni to raise %s's %s cap if you need me sooner.",
+	return fmt.Sprintf("I've used my own %s spending cap (%s), so I'm resting%s. Ask Patch to raise %s's %s cap if you need me sooner.",
 		be.Period, money(be.Limit), when, t.char.DisplayName(), be.Period)
 }
 

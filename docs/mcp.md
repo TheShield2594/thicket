@@ -9,11 +9,11 @@ labelled with the integration it came from.
 
 ## Connecting one, in chat
 
-As the owner, DM Juni:
+As the owner, DM Patch:
 
 > Can you connect my Home Assistant?
 
-She will:
+They will:
 
 1. Ask for the token with `request_secret`. Your next DM is captured by
    Thicket, encrypted, and never shown to the model or written to logs.
@@ -33,7 +33,7 @@ token. The token is stored encrypted as the secret `NAME_token` and sent
 as `Authorization: Bearer …`. If the server can't be reached, nothing is
 saved. As in chat, no sprig can use a new connector until you grant it
 (`mcp:NAME/*`), and services you sign in to (OAuth) are connected by
-asking Juni.
+asking Patch.
 
 ## Transports
 
@@ -56,7 +56,7 @@ services:
     # serves Streamable HTTP on :3000/mcp
 ```
 
-Then tell Juni the URL is `http://some-mcp-server:3000/mcp`.
+Then tell Patch the URL is `http://some-mcp-server:3000/mcp`.
 
 ## Sandboxing: files and commands
 
@@ -70,7 +70,7 @@ marked `exec`: say so when you add it ("it runs commands"), or pass
 integration isn't enough on its own: its tools aren't offered, and are
 refused if called, until the sprig's owner turns exec on:
 
-> Juni, let Tinker run commands.
+> Patch, let Tinker run commands.
 
 (`set_sprig_access(sprig: tinker, exec: true)`.) Turn it off the same
 way. Sprigs that had the sandbox before this was added kept exec, with a
@@ -79,7 +79,7 @@ trail entry saying so.
 **Files.** A sprig's files are its own folder, `characters/<id>/`, plus
 paths its owner granted:
 
-> Juni, let Quill use /srv/scans.
+> Patch, let Quill use /srv/scans.
 
 (`set_sprig_access(sprig: quill, grant_path: /srv/scans)`; `revoke_path`
 takes it back.) Thicket's data folder, every sprig's folder and the key
@@ -117,9 +117,9 @@ Home Assistant ships an MCP Server integration.
    **Model Context Protocol Server**. Choose which entities to expose.
 2. Create a long-lived access token: your profile → Security → Long-lived
    access tokens.
-3. Tell Juni: "Connect Home Assistant at
-   `http://homeassistant.local:8123/api/mcp`." Send her the token when she
-   asks for it.
+3. Tell Patch: "Connect Home Assistant at
+   `http://homeassistant.local:8123/api/mcp`." Send them the token when they
+   ask for it.
 
 Device control tools change things in your house, so they need your
 approval by default (see below).
@@ -127,14 +127,14 @@ approval by default (see below).
 ## Services you sign in to (OAuth)
 
 Many hosted MCP servers (Notion, Linear, Sentry, Atlassian and others)
-don't take a token: you sign in to them. Ask Juni:
+don't take a token: you sign in to them. Ask Patch:
 
 > Connect Notion at https://mcp.notion.com/mcp
 
-She adds it with sign-in, and Thicket posts you a link (Thicket writes
+They add it with sign-in, and Thicket posts you a link (Thicket writes
 it, not the model). Open it, sign in and allow access, and your browser
 comes back to Thicket's `/oauth/callback`. The integration connects and
-Juni asks which sprigs should use it.
+Patch asks which sprigs should use it.
 
 How it works, following the MCP authorization spec:
 
@@ -147,7 +147,7 @@ How it works, following the MCP authorization spec:
   in the integration's settings, and never shown to the model or written
   to logs. They're refreshed before they expire, and again if the server
   refuses one. If the server stops accepting the sign-in, the integration
-  shows "not signed in": ask Juni to connect it again for a new link.
+  shows "not signed in": ask Patch to connect it again for a new link.
 - Removing the integration deletes its tokens.
 
 **The callback address.** After signing in, your browser is sent to
@@ -158,7 +158,7 @@ your browser needs to reach it, not the service.
 
 **Servers that don't register apps automatically.** Create an OAuth app
 in the service's developer settings with the redirect URL above, then
-give Juni its client id, and its secret when she asks for it (it goes
+give Patch its client id, and its secret when they ask for it (it goes
 into the encrypted store like any other).
 
 ## Composio, for quick connectors (optional)
@@ -170,8 +170,8 @@ out.
 
 1. In Composio, create an MCP server with the apps you want and copy its
    MCP URL and API key.
-2. Tell Juni: "Connect Composio at <the URL>." Send the key when she asks
-   for it (`request_secret`), and she adds it as an `http` integration
+2. Tell Patch: "Connect Composio at <the URL>." Send the key when they ask
+   for it (`request_secret`), and they add it as an `http` integration
    with the key in the header Composio's docs give.
 3. Grant sprigs its tools one by one, as with any integration.
 
@@ -204,7 +204,7 @@ everywhere, as does the dashboard's "needs you" list.
   | `ask` | run after you approve (the default) | run after you approve |
   | `act` | run straight away | run (the default) |
 
-  "Juni, let Hal turn on lights without asking" →
+  "Patch, let Hal turn on lights without asking" →
   `set_tool_level(mcp_homeassistant__HassTurnOn, act, sprig: hal)`. Leave
   out `sprig` to set it for everyone; a sprig's own level wins. `default`
   clears it. Levels are checked in code on every call, and again when you
@@ -216,7 +216,7 @@ everywhere, as does the dashboard's "needs you" list.
   change things (scheduling jobs, creating webhooks and triggers) act by
   default but are held back at `read` and `draft` like integration tools.
 - Sprigs can ask for a higher level on one tool with `request_access`;
-  Juni shows you their track record first. See
+  Patch shows you their track record first. See
   [Bringing on a new sprig](characters.md#bringing-on-a-new-sprig).
 - Drafts land in your inbox; from the [dashboard](dashboard.md) you can
   have one done as written.
@@ -276,7 +276,7 @@ chat) and Thicket reverses it in code. Undo is also on the dashboard's
 `thicket trail undo ID`.
 
 An integration says how to reverse each of its tools when it's added (ask
-Juni, or pass `undo` to `add_integration`):
+Patch, or pass `undo` to `add_integration`):
 
 ```json
 {"add_item": {"tool": "delete_item", "args": {"id": "{{result.id}}"},

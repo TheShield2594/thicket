@@ -29,7 +29,7 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
 	defer cancel()
 	name, err := a.OAuth.Callback(ctx, q.Get("state"), q.Get("code"), q.Get("error"), q.Get("error_description"))
-	data := struct{ Title, Body string }{"Signed in", "You're signed in to " + name + ". You can close this tab: Juni will pick it up in your chat."}
+	data := struct{ Title, Body string }{"Signed in", "You're signed in to " + name + ". You can close this tab: Patch will pick it up in your chat."}
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		data = struct{ Title, Body string }{"Sign-in didn't work", err.Error()}

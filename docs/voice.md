@@ -71,7 +71,7 @@ nothing about how it hears and speaks changes. That decision is made once
 (the marker is the `voice.local_default_decided` setting); after that the
 setting is yours.
 
-To switch an upgraded install to the voice plugin, start it and tell Juni:
+To switch an upgraded install to the voice plugin, start it and tell Patch:
 
 ```
 set local_voice to true

@@ -155,5 +155,5 @@ var browserTmpl = template.Must(template.New("browser").Parse(`<!doctype html><h
 <ul class="plain">{{range .Allow}}<li>{{.}}{{if $s.CanManage}} <form class="inline" method="post" action="/dashboard/browser/act"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="sprig" value="{{$s.ID}}"><input type="hidden" name="entry" value="{{.}}"><button name="action" value="disallow">Remove</button></form>{{end}}</li>{{else}}<li class="muted">Empty: its browser can't load any site yet.</li>{{end}}</ul>
 {{if .CanManage}}<form method="post" action="/dashboard/browser/act" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="sprig" value="{{.ID}}"><input name="entry" maxlength="253" required placeholder="shop.example" aria-label="Site"><button class="primary" name="action" value="allow">Allow</button></form>
 {{else}}<p class="muted small">Only its owner changes the allowlist.</p>{{end}}</section>
-{{else}}<section><p>None of the sprigs you can see has the browser. Ask Juni to give one it ("give Pip the browser").</p></section>{{end}}
+{{else}}<section><p>None of the sprigs you can see has the browser. Ask Patch to give one it ("give Pip the browser").</p></section>{{end}}
 </main></body></html>`))

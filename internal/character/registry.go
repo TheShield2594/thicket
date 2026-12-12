@@ -1,6 +1,7 @@
 package character
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"errors"
@@ -54,6 +55,8 @@ type Registry struct {
 	// finished) is dropped, so a slow Load can't put back a sprig whose
 	// file was removed after it started.
 	started, applied uint64
+	// legacyKept: EnsureDefaults found an edited Juni and kept her.
+	legacyKept bool
 	// beforeApply, in tests, runs just before a Load applies what it read.
 	beforeApply func()
 }
@@ -68,10 +71,17 @@ func NewRegistry(dir string, hashes HashStore, log *slog.Logger) *Registry {
 
 func (r *Registry) Dir() string { return r.dir }
 
-// EnsureDefaults writes the bundled starter characters (Juniper) on first
-// run. Existing files are never touched.
+// EnsureDefaults writes the bundled host (Patch, the homelab bot; its id
+// is still juniper) on first run. Existing files are never touched, with
+// one exception: a host file that is exactly one Thicket shipped before
+// the homelab bot (Juni, never edited) is replaced by the new one, with
+// its avatar and voice tests if those weren't edited either. An edited
+// one is kept, and LegacyHostKept reports it.
 func (r *Registry) EnsureDefaults(ctx context.Context) error {
 	if err := os.MkdirAll(r.dir, 0o755); err != nil {
+		return err
+	}
+	if err := r.upgradeLegacyHost(ctx); err != nil {
 		return err
 	}
 	entries, err := defaultsFS.ReadDir("defaults")
@@ -104,6 +114,100 @@ func (r *Registry) EnsureDefaults(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// legacyHost holds the SHA-256 (HashBytes) of every version of the host's
+// files that Thicket shipped before the homelab bot, by path under the
+// characters folder.
+var legacyHost = map[string][]string{
+	"juniper.md": {
+		"2f18d74aab9517331817a08383296ff2b7deb23418ed4cfd1eada15b26e678ee",
+		"3377ce4360bb925092f1dde4160f43b56444490b52a3d28d457e587fada1050d",
+		"37d68bce4c51b7ea8575207f2c6e5570ed29fccf08a08dec2282cd344935cf6b",
+	},
+	"juniper/avatar.json":                         {"f76109f3d9df20f54ac6d5500a34f53cfebdc9e49b20b865e9bd5c400305cc36"},
+	"juniper/voice_tests/01-greeting.yaml":        {"c052db071ed83ab13960a0edb4078cb94034453018d808c6e0d82a40c0e8ff8d"},
+	"juniper/voice_tests/02-something-broke.yaml": {"948c97eff88331cc3c0b173b61f288b834744508cea7e842c0868ed984836456"},
+	"juniper/voice_tests/03-new-sprig.yaml":       {"182475b1c24963d8aba10ffb34efe7b126e6a22f832bebad6b3c972c4099e4d4"},
+	"juniper/voice_tests/04-unfinished.yaml":      {"760eceead6d24d69ed5fc234fd73ebc47d7c7b26b45eebba3704888e42c8207a"},
+	"juniper/voice_tests/05-what-are-you.yaml":    {"9a395910cc715f187fa5ae79fb1672cf87f77653ed0c91fe5398426955484b6a"},
+}
+
+// isLegacy reports whether the file at rel (under the characters folder)
+// is one Thicket shipped before the homelab bot, unchanged.
+func (r *Registry) isLegacy(rel string) bool {
+	b, err := os.ReadFile(filepath.Join(r.dir, filepath.FromSlash(rel)))
+	if err != nil {
+		return false
+	}
+	h := HashBytes(b)
+	for _, want := range legacyHost[rel] {
+		if h == want {
+			return true
+		}
+	}
+	return false
+}
+
+// LegacyHostKept reports whether the last EnsureDefaults found the old
+// host (Juni) edited by hand, and so kept it instead of the homelab bot.
+func (r *Registry) LegacyHostKept() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.legacyKept
+}
+
+// upgradeLegacyHost replaces an unedited Juni with the bundled host. The
+// id stays juniper, so memories, routines and chats carry over.
+func (r *Registry) upgradeLegacyHost(ctx context.Context) error {
+	path := filepath.Join(r.dir, "juniper.md")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil // a new install, or no host file: written below
+	}
+	kept := false
+	defer func() {
+		r.mu.Lock()
+		r.legacyKept = kept
+		r.mu.Unlock()
+	}()
+	if !r.isLegacy("juniper.md") {
+		// Edited, or already the new host.
+		kept = bytes.Contains(b, []byte("name: Juniper"))
+		if kept {
+			r.log.Info("juniper.md was edited by hand, so it was kept: delete it and restart to get Patch, the homelab bot")
+		}
+		return nil
+	}
+	nb, err := defaultsFS.ReadFile("defaults/juniper.md")
+	if err != nil {
+		return err
+	}
+	if r.isLegacy("juniper/avatar.json") {
+		if err := os.Remove(filepath.Join(r.dir, "juniper", "avatar.json")); err != nil {
+			return err
+		}
+	}
+	vt := VoiceTestDir(r.dir, "juniper")
+	if files, err := os.ReadDir(vt); err == nil {
+		all := true
+		for _, f := range files {
+			if f.IsDir() || !r.isLegacy("juniper/voice_tests/"+f.Name()) {
+				all = false
+				break
+			}
+		}
+		if all {
+			if err := os.RemoveAll(vt); err != nil {
+				return err
+			}
+		}
+	}
+	if err := os.WriteFile(path, nb, 0o644); err != nil {
+		return err
+	}
+	r.log.Info("the host is now Patch, the homelab bot (juniper.md was the unedited Juni)")
+	return r.hashes.SetCharacterFileHash(ctx, "juniper", HashBytes(nb))
 }
 
 // ensureDefaultVoiceTests writes a bundled sprig's voice tests if it has
@@ -229,7 +333,7 @@ func (r *Registry) Load() error {
 	}
 	sort.Strings(hosts)
 	if len(hosts) == 0 {
-		errs = append(errs, LoadError{r.dir, []string{"no character has `host: true`; Juniper's file may be missing or broken"}})
+		errs = append(errs, LoadError{r.dir, []string{"no character has `host: true`; the host's file (juniper.md) may be missing or broken"}})
 	} else if len(hosts) > 1 {
 		// Keep the first; demote the rest so routing stays predictable.
 		for _, id := range hosts[1:] {

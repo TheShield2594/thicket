@@ -13,7 +13,7 @@ import (
 
 var tokenRe = regexp.MustCompile(`thk_[A-Za-z0-9_\-]{30,}`)
 
-// createHook asks Juni for a webhook and returns its job and token, taken
+// createHook asks Patch for a webhook and returns its job and token, taken
 // from the DM Thicket sent (the only place the token appears).
 func createHook(t *testing.T, a *App, fc *fakeChannel, ctx context.Context) (*store.Job, string) {
 	t.Helper()

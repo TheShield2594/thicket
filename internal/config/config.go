@@ -215,11 +215,11 @@ func (c *Config) Check() []Problem {
 	// The web app always runs; Discord and Telegram are optional.
 	if c.DiscordToken == "" {
 		out = append(out, Problem{false, "DISCORD_TOKEN is not set, so Discord is off (unless its token is stored: see `thicket secrets list`)",
-			"That's fine if you use the web app or Telegram (run `thicket web link` for a web sign-in link). For Discord, create a bot at https://discord.com/developers/applications, enable the Message Content intent, and send the token to Juni in the web app (she connects it straight away), or store it with `thicket secrets set discord_token`, or set DISCORD_TOKEN."})
+			"That's fine if you use the web app or Telegram (run `thicket web link` for a web sign-in link). For Discord, create a bot at https://discord.com/developers/applications, enable the Message Content intent, and send the token to Patch in the web app (it connects straight away), or store it with `thicket secrets set discord_token`, or set DISCORD_TOKEN."})
 	}
 	if c.TelegramToken == "" {
 		out = append(out, Problem{false, "TELEGRAM_TOKEN is not set, so Telegram is off (unless its token is stored: see `thicket secrets list`)",
-			"For Telegram, message @BotFather, send /newbot, and send the token to Juni in the web app (she connects it straight away), or store it with `thicket secrets set telegram_token`, or set TELEGRAM_TOKEN (see docs/telegram.md)."})
+			"For Telegram, message @BotFather, send /newbot, and send the token to Patch in the web app (it connects straight away), or store it with `thicket secrets set telegram_token`, or set TELEGRAM_TOKEN (see docs/telegram.md)."})
 	}
 	switch {
 	case c.MatrixHomeserver == "":
@@ -245,13 +245,13 @@ func (c *Config) Check() []Problem {
 			"Use one of: " + providerIDs() + ". For any other OpenAI-compatible service, set THICKET_MODEL_URL and THICKET_MODEL_API_KEY instead."})
 	case c.Provider != "" && c.ModelAPIKey == "":
 		out = append(out, Problem{false, "THICKET_PROVIDER is " + c.Provider + " but THICKET_MODEL_API_KEY is not set",
-			"Juni will ask for the key in a DM, or run thicket init."})
+			"Patch will ask for the key in a DM, or run thicket init."})
 	case c.ModelURL != DefaultModelURL:
 		out = append(out, Problem{false, "models run on " + c.ModelURL,
-			"Juni checks the server and picks a model on the first DM (set THICKET_MODEL to choose one yourself)."})
+			"Patch checks the server and picks a model on the first DM (set THICKET_MODEL to choose one yourself)."})
 	case c.OpenRouterKey == "":
 		out = append(out, Problem{false, "OPENROUTER_API_KEY is not set",
-			"That's fine: Juni will ask for it in a DM and store it encrypted, or for the address of a local model server (Ollama, LM Studio) instead."})
+			"That's fine: Patch will ask for it in a DM and store it encrypted, or for the address of a local model server (Ollama, LM Studio) instead."})
 	}
 	switch {
 	case c.SecretKey != "" && c.SecretKeyFile != "":

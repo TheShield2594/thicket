@@ -1,6 +1,6 @@
 package app
 
-// "Add my partner's sprig": the owner asks Juni for an invite, the partner
+// "Add my partner's sprig": the owner asks Patch for an invite, the partner
 // arrives from it and is greeted and helped to a sprig of their own, and
 // that sprig is private: the owner's dashboard, API and trail show only
 // that it exists, what it costs and whether it's working.
@@ -47,7 +47,7 @@ func TestAddPartnersPrivateSprig(t *testing.T) {
 	owner, _ := a.DB.UserByExternal(ctx, "discord", "owner")
 	_ = a.DB.UpdateUserProfile(ctx, owner.ID, "Sam", "")
 
-	// 1. The owner asks; the link is posted by code, after Juni's reply.
+	// 1. The owner asks; the link is posted by code, after Patch's reply.
 	a.Engine.HandleIncoming(ctx, dm("invite my partner Robin on web"))
 	out := fc.take()
 	link := ""
@@ -60,10 +60,10 @@ func TestAddPartnersPrivateSprig(t *testing.T) {
 		t.Fatalf("no invite link posted: %+v", out)
 	}
 	if res := lastToolResult(fm); strings.Contains(res, link) || !strings.Contains(res, "private") || !strings.Contains(res, "database file") {
-		t.Fatalf("Juni should get the privacy note but never the link: %q", res)
+		t.Fatalf("Patch should get the privacy note but never the link: %q", res)
 	}
 
-	// 2. Robin uses it from Discord: Juni greets Robin, not Sam.
+	// 2. Robin uses it from Discord: Patch greets Robin, not Sam.
 	a.Engine.HandleIncoming(ctx, partnerDM("robin", "join-"+link))
 	out = fc.take()
 	var greeted bool
@@ -71,7 +71,7 @@ func TestAddPartnersPrivateSprig(t *testing.T) {
 		if s.chat == "dm-owner" {
 			t.Fatalf("the owner was messaged: %+v", s)
 		}
-		if s.chat == "dm-robin" && s.persona == "Juni" {
+		if s.chat == "dm-robin" && s.persona == "Patch" {
 			greeted = true
 		}
 	}

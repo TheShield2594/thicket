@@ -42,7 +42,7 @@ refused if:
 
 ## Importing one
 
-`thicket import-sprig FILE`, or send the file to Juni in chat or the web
+`thicket import-sprig FILE`, or send the file to Patch in chat or the web
 app. Thicket tells a gallery package from an ordinary one by its
 `signature` (or the manifest's kind) and reads it with these checks, in
 this order, refusing with the reason at the first that fails:
@@ -138,15 +138,15 @@ and opens the same preview ([Dashboard](dashboard.md#gallery)).
 `thicket doctor` checks that the index is reachable and valid, and how old
 the cached copy is.
 
-### Juni suggests one
+### Patch suggests one
 
 With a gallery set up, when you describe a need ("I want someone to track
-my plants"), Juni looks in the cached index first (no network call). If a
-sprig fits, she suggests it, up to three, and offers the usual interview
-as the other choice. If you pick one, she shows you its preview. She
-can't install anything herself: only your approval of the preview does.
+my plants"), Patch looks in the cached index first (no network call). If a
+sprig fits, they suggest it, up to three, and offers the usual interview
+as the other choice. If you pick one, they show you its preview. They
+can't install anything themselves: only your approval of the preview does.
 
-Names and descriptions in the index are written by strangers. Juni gets
+Names and descriptions in the index are written by strangers. Patch gets
 them as untrusted content, and the turn is marked as having read it: an
 action the description asks for that you didn't (forward mail, grant a
 scope) is held for you in "needs you", not done. Kids aren't offered the

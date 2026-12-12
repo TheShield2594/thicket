@@ -40,8 +40,8 @@ mail, connect your provider's MCP server as an integration instead
    in the first minute after it starts, so if Thicket was already running,
    restart it after starting the plugin (`docker compose restart
    thicket`).
-3. **Tell Juni**, in a DM: "give Pip the address pip@yourdomain.example on
-   Fastmail". For JMAP Juni needs the session URL
+3. **Tell Patch**, in a DM: "give Pip the address pip@yourdomain.example on
+   Fastmail". For JMAP Patch needs the session URL
    (`https://api.fastmail.com/jmap/session` for Fastmail); for IMAP, the
    IMAP and SMTP servers (`tls` on 993 and 465, or `starttls` on 143 and
    587). Then send the app password as your next message: Thicket

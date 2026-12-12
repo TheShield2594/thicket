@@ -16,7 +16,7 @@ It's off unless you turn it on. Like Telegram, it uses long polling
    only for a homeserver on this machine or your local network
    (localhost, a private IP address, or a Docker service name such as
    `http://synapse:8008`), because the token goes with every request.
-4. Give Thicket the token: send it to Juni in a DM on the web app (a
+4. Give Thicket the token: send it to Patch in a DM on the web app (a
    Synapse token starting `syt_` is spotted and connected straight away),
    or `thicket secrets set matrix_token`, or set `THICKET_MATRIX_TOKEN`
    (stored encrypted on first start; you can then remove it).
@@ -79,7 +79,7 @@ the id.
 ## Using Matrix with the other apps
 
 Linking works as on the other apps: on the app Thicket already knows you
-on, ask Juni to link your Matrix account, then send the one-time code to
+on, ask Patch to link your Matrix account, then send the one-time code to
 the bot in a DM on Matrix. "Reach me on Matrix" makes it where check-ins
 and job results go.
 

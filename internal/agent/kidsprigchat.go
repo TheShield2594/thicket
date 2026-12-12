@@ -15,7 +15,7 @@ import (
 	"github.com/theshield2594/thicket/internal/store"
 )
 
-// Kid sprigs in chat: Juni interviews an admin (which kids, who the
+// Kid sprigs in chat: Patch interviews an admin (which kids, who the
 // parents are, a name and personality), the new sprig says hello as it
 // would to the kid, and create shows the parent preview and asks for
 // approval. Only the approved spec is created, through CreateKidSprig,
@@ -178,7 +178,7 @@ func (e *Engine) kidSprigPreview(c *character.Character, d *kidDraft, capUSD flo
 	if d.spec.Description != "" {
 		fmt.Fprintf(&b, "- Background: %s\n", oneLine(d.spec.Description, 400))
 	}
-	fmt.Fprintf(&b, "- Talks only to %s. No adult can chat with it, Juni included, and it never messages anyone on its own.\n", kids)
+	fmt.Fprintf(&b, "- Talks only to %s. No adult can chat with it, Patch included, and it never messages anyone on its own.\n", kids)
 	fmt.Fprintf(&b, "- Parents: %s. They can read every chat, decide what it may use, and get a safety alert if something worrying comes up.\n", parents)
 	b.WriteString("- Starts with no tools, no family memory and no calendar: only the kid's own memories. Parents can allow more, one thing at a time.\n")
 	if capUSD > 0 {
@@ -221,7 +221,7 @@ func (e *Engine) createKidSprigApproved(ctx context.Context, user *store.User, a
 	}
 	kidList := strings.Join(kidNames, " and ")
 	guide := kidParentGuide(c)
-	// The other parents hear it from Juni; the one who approved it hears it
+	// The other parents hear it from Patch; the one who approved it hears it
 	// in this reply.
 	host, _ := e.Chars.Host()
 	var unreached []string

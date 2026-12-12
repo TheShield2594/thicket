@@ -100,7 +100,7 @@ func TestMemoryScreenAPI(t *testing.T) {
 		t.Fatalf("add tone: %d %v", code, out)
 	}
 	tone := mem(out)
-	if tone["group"] != "relationship" || tone["locked"] != true || tone["from"] != "you" || tone["sprig_name"] != "Juni" {
+	if tone["group"] != "relationship" || tone["locked"] != true || tone["from"] != "you" || tone["sprig_name"] != "Patch" {
 		t.Fatalf("added tone: %v", tone)
 	}
 	toneID := int64(tone["id"].(float64))
@@ -119,8 +119,8 @@ func TestMemoryScreenAPI(t *testing.T) {
 	}
 
 	// The next reply is shaped by it, as how to be with them, not a fact.
-	h.ownerSay("hello Juni")
-	sys := lastPromptOf(h.fm, "Juni")
+	h.ownerSay("hello Patch")
+	sys := lastPromptOf(h.fm, "Patch")
 	if !strings.Contains(relSection(sys), "Prefers short answers, no emoji.") {
 		t.Fatalf("tone not in the prompt's relationship section:\n%s", sys)
 	}
@@ -131,7 +131,7 @@ func TestMemoryScreenAPI(t *testing.T) {
 		t.Fatalf("edit: %d %v", code, out)
 	}
 	h.ownerSay("hello again")
-	if rs := relSection(lastPromptOf(h.fm, "Juni")); !strings.Contains(rs, "Likes long, detailed answers.") || strings.Contains(rs, "Prefers short answers") {
+	if rs := relSection(lastPromptOf(h.fm, "Patch")); !strings.Contains(rs, "Likes long, detailed answers.") || strings.Contains(rs, "Prefers short answers") {
 		t.Fatalf("edit not in the next prompt:\n%s", rs)
 	}
 	// Lock and unlock go through the history too; undo walks back.
@@ -164,7 +164,7 @@ func TestMemoryScreenAPI(t *testing.T) {
 	// Kid sprigs: relationship memory stays in the sandbox. The kid keeps
 	// theirs with their kid sprig; parents see and change it; other adults
 	// and adult sprigs never do.
-	if code, _ := kid.call("POST", "/api/v2/memories", map[string]any{"sprig": "juniper", "kind": "likes", "content": "Likes Juni."}); code != 400 {
+	if code, _ := kid.call("POST", "/api/v2/memories", map[string]any{"sprig": "juniper", "kind": "likes", "content": "Likes Patch."}); code != 400 {
 		t.Fatalf("kid added memory with an adult sprig: %d", code)
 	}
 	code, out = kid.call("POST", "/api/v2/memories", map[string]any{"sprig": "bramble", "kind": "likes", "content": "Loves dinosaur facts."})

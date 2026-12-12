@@ -38,7 +38,7 @@ func TestNewcomerTour(t *testing.T) {
 	if err := a.Chars.Load(); err != nil {
 		t.Fatal(err)
 	}
-	if out := h.kimSays("hi, I'm new"); personas(out) != "Juni" {
+	if out := h.kimSays("hi, I'm new"); personas(out) != "Patch" {
 		t.Fatalf("newcomer answered by %q", personas(out))
 	}
 	sys := lastChatPrompt(h.fm)
@@ -79,7 +79,7 @@ func TestInvitedAdminGetsNewcomerTour(t *testing.T) {
 }
 
 // A kid's first message gets a kid-sized hello from their kid sprig, once;
-// Juni never greets them.
+// Patch never greets them.
 func TestKidFirstHello(t *testing.T) {
 	h := setupHousehold(t)
 	out := h.kidSays("hi")

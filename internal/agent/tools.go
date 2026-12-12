@@ -303,7 +303,7 @@ func (e *Engine) builtinTools() []*Tool {
 		},
 		{
 			Name:        "request_access",
-			Description: "Ask the user for more trust with ONE tool you already have: a higher level (read < draft < ask < act). Juni shows them your track record with it and they decide. Ask only when the current level is really getting in the way, and say why.",
+			Description: "Ask the user for more trust with ONE tool you already have: a higher level (read < draft < ask < act). Patch shows them your track record with it and they decide. Ask only when the current level is really getting in the way, and say why.",
 			Params:      `{"type":"object","properties":{"tool":{"type":"string","description":"exact tool name"},"level":{"type":"string","enum":["draft","ask","act"]},"reason":{"type":"string","description":"why, in a sentence the user will read"}},"required":["tool","level","reason"]}`,
 			Run:         e.toolRequestAccess,
 		},

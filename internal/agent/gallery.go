@@ -19,7 +19,7 @@ import (
 // checked against the index (size, SHA-256, its author's key,
 // revocations) and against every gallery import rule, and the person sees
 // the normal import preview before anything is installed. The web app's
-// Gallery page (dashboard) and Juni's gallery_preview both come here.
+// Gallery page (dashboard) and Patch's gallery_preview both come here.
 
 // fetchGallery downloads and checks one package from the gallery.
 func (e *Engine) fetchGallery(ctx context.Context, name string, version int) (*gallery.Fetched, error) {
@@ -81,7 +81,7 @@ func (e *Engine) GalleryPreview(ctx context.Context, u *store.User, name string,
 	if err != nil {
 		var c *sprigpkg.Clash
 		if errors.As(err, &c) {
-			return "", "", fmt.Errorf("%w. Ask Juni to import it under another %s (suggest %q), or use thicket gallery install %s --%s", err, c.What, c.Suggest, f.Package.Name, c.What)
+			return "", "", fmt.Errorf("%w. Ask Patch to import it under another %s (suggest %q), or use thicket gallery install %s --%s", err, c.What, c.Suggest, f.Package.Name, c.What)
 		}
 		return "", "", err
 	}

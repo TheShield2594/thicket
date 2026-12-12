@@ -231,7 +231,7 @@ func TestNoticeDoesNotSwitchSprig(t *testing.T) {
 	a.Engine.HandleIncoming(ctx, dm("and tomorrow?"))
 	fc.take()
 	if p := systemPromptOf(lastChatReq(fm)); !strings.HasPrefix(p, "You are Pip") {
-		t.Fatal("a notice from Juni took the conversation away from Pip")
+		t.Fatal("a notice from Patch took the conversation away from Pip")
 	}
 }
 

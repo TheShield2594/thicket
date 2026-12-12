@@ -163,8 +163,8 @@ func TestTrustUpgrade(t *testing.T) {
 			prompt = s
 		}
 	}
-	if prompt.persona != "Juni" {
-		t.Fatalf("Juni should present the request: %+v", out)
+	if prompt.persona != "Patch" {
+		t.Fatalf("Patch should present the request: %+v", out)
 	}
 	for _, want := range []string{"draft → **act**", "porch light", "drafts written: 2", "approvals: none asked yet", "mistakes: none"} {
 		if !strings.Contains(prompt.text, want) {
@@ -204,7 +204,7 @@ func TestSprigStates(t *testing.T) {
 	if st := e.SprigStates(ctx); st["hal"] != "stuck" {
 		t.Fatalf("stuck: %v", st)
 	}
-	night := time.Date(2026, 11, 16, 23, 30, 0, 0, time.UTC) // Juni's quiet hours, owner on UTC
+	night := time.Date(2026, 11, 16, 23, 30, 0, 0, time.UTC) // Patch's quiet hours, owner on UTC
 	e.Now = func() time.Time { return night }
 	if st := e.SprigStates(ctx); st["juniper"] != "sleeping" {
 		t.Fatalf("sleeping: %v", st)
@@ -336,13 +336,13 @@ func TestCommonsHandoffByMention(t *testing.T) {
 	a.Cfg.CommonsRef = "discord:commons"
 	a.Engine.HandleIncoming(ctx, commonsMsg("juni, who handles calendars?"))
 	out := fc.take()
-	if len(out) != 2 || out[0].persona != "Juni" || out[1].persona != "Pip" || out[1].chat != "commons" {
+	if len(out) != 2 || out[0].persona != "Patch" || out[1].persona != "Pip" || out[1].chat != "commons" {
 		t.Fatalf("commons handoff: %+v", out)
 	}
 	acts, _ := a.DB.RecentActivity(ctx, 20, "info")
 	logged := false
 	for _, ac := range acts {
-		logged = logged || (ac.Kind == "handoff" && ac.Summary == "Juni handed off to Pip")
+		logged = logged || (ac.Kind == "handoff" && ac.Summary == "Patch handed off to Pip")
 	}
 	if !logged {
 		t.Fatal("handoff not in the trail")
@@ -550,7 +550,7 @@ func TestApprovalEdgeCases(t *testing.T) {
 	if fm.calls != before {
 		t.Fatal("the report ran a model turn, which could call tools")
 	}
-	if writes.Load() != 0 || len(out) != 1 || out[0].persona != "Juni" || !strings.Contains(out[0].text, "didn't run") {
+	if writes.Load() != 0 || len(out) != 1 || out[0].persona != "Patch" || !strings.Contains(out[0].text, "didn't run") {
 		t.Fatalf("a removed sprig's approval ran (writes %d): %+v", writes.Load(), out)
 	}
 	owner, _ := a.DB.UserByExternal(ctx, "discord", "owner")

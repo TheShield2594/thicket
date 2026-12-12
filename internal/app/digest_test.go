@@ -41,7 +41,7 @@ func TestWeeklyDigest(t *testing.T) {
 	fc.take()
 
 	// Timezones: the afternoon for the owner an hour from now, and three
-	// hours behind for Kim (both outside Juni's quiet hours, 22:00-08:00).
+	// hours behind for Kim (both outside Patch's quiet hours, 22:00-08:00).
 	now := time.Now()
 	ownerOff := 12
 	for ; ownerOff > -9; ownerOff-- {
@@ -62,7 +62,7 @@ func TestWeeklyDigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Family sprigs' spend is split between the owner, Kim and nobody in
-	// particular (a household job): Juni $0.10 in all, Hal $0.30.
+	// particular (a household job): Patch $0.10 in all, Hal $0.30.
 	for _, u := range []struct {
 		sprig string
 		user  int64
@@ -167,12 +167,12 @@ func TestWeeklyDigest(t *testing.T) {
 		t.Fatalf("only the owner's digest is due yet: %+v", out)
 	}
 	for _, s := range out {
-		if s.persona != "Juni" {
+		if s.persona != "Patch" {
 			t.Fatalf("digest not from the host: %+v", s)
 		}
 	}
 	for _, want := range []string{
-		"**Juni** · $0.10, no cap of its own", "2 job runs (1 failed)", "Needs you: approve send_email",
+		"**Patch** · $0.10, no cap of its own", "2 job runs (1 failed)", "Needs you: approve send_email",
 		"**Hal** · $0.30 of a $7.00 week (7 × $1.00 daily cap)", "Changed: put Bins night on the calendar",
 		"**Ledger** (yours) · $0.40", "Needs you: Ledger drafted: pay the LEDGERSECRET bill", "Changed: put LEDGERSECRET on the calendar",
 		"**Bramble** (for Max) · $0.05", "replies to Max", "1 safety alert",
@@ -203,7 +203,7 @@ func TestWeeklyDigest(t *testing.T) {
 		t.Fatalf("only Kim's digest is due: %+v", out)
 	}
 	for _, want := range []string{
-		"**Juni** · your share $0.04", "**Hal** · your share $0.15", "1 job run", "Needs you: Job “Lights check” failed",
+		"**Patch** · your share $0.04", "**Hal** · your share $0.15", "1 job run", "Needs you: Job “Lights check” failed",
 		"**Wren** (yours) · $0.80", "WRENSECRET", "Total: $0.99 this week, with your share of the family sprigs.",
 	} {
 		if !strings.Contains(hers, want) {

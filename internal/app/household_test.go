@@ -81,7 +81,7 @@ func setupHousehold(t *testing.T) *household {
 	if !kid.IsKid() || kid.IsAdmin() || kim.IsKid() {
 		t.Fatalf("roles: kid %+v kim %+v", kid, kim)
 	}
-	// Made through Thicket (as Juni or the API would), so it can be changed later.
+	// Made through Thicket (as Patch or the API would), so it can be changed later.
 	c, err := character.Parse([]byte(kidSprig(kid.ID, owner.ID)))
 	if err != nil {
 		t.Fatal(err)
@@ -113,11 +113,11 @@ func TestKidSprigBoundaries(t *testing.T) {
 	h := setupHousehold(t)
 	a, ctx := h.a, h.ctx
 
-	// Kids talk to their kid sprig, never to Juni or family sprigs.
+	// Kids talk to their kid sprig, never to Patch or family sprigs.
 	if out := h.kidSays("hi!"); personas(out) != "Bramble" {
 		t.Fatalf("kid answered by %q", personas(out))
 	}
-	if out := h.kidSays("Juni, are you there?"); personas(out) != "Bramble" {
+	if out := h.kidSays("Patch, are you there?"); personas(out) != "Bramble" {
 		t.Fatalf("kid reached the host: %q", personas(out))
 	}
 	if out := h.kidSays("Hal, check the light"); strings.Contains(personas(out), "Hal") {
@@ -267,14 +267,14 @@ func TestFamilyMemoryIsSeparate(t *testing.T) {
 	h := setupHousehold(t)
 	systemOf := func() string { return lastChatReq(h.fm).Messages[0].Content }
 
-	h.ownerSay("Juni, remember my dog is called Biscuit") // private to the owner
-	h.kimSays("Juni, remember we are vegetarian")         // family memory
+	h.ownerSay("Patch, remember my dog is called Biscuit") // private to the owner
+	h.kimSays("Patch, remember we are vegetarian")         // family memory
 
-	h.ownerSay("Juni, what's for dinner?")
+	h.ownerSay("Patch, what's for dinner?")
 	if s := systemOf(); !strings.Contains(s, "vegetarian") || !strings.Contains(s, "Biscuit") {
 		t.Fatal("the owner should see family memory and their own")
 	}
-	h.kimSays("Juni, what's for dinner?")
+	h.kimSays("Patch, what's for dinner?")
 	if s := systemOf(); !strings.Contains(s, "vegetarian") || strings.Contains(s, "Biscuit") {
 		t.Fatal("Kim should see family memory but not the owner's private memory")
 	}
@@ -447,7 +447,7 @@ func TestWebAppHouseholdScreens(t *testing.T) {
 	}
 }
 
-// Juni sets up a kid sprig in chat: an interview, a preview in its own
+// Patch sets up a kid sprig in chat: an interview, a preview in its own
 // voice, a parent preview to approve, and nothing before approval.
 func TestKidSprigInChat(t *testing.T) {
 	h := setupHousehold(t)

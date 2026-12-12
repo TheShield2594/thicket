@@ -1,44 +1,49 @@
 # Thicket
 
-A small, self-hosted, open-source family of AI companions, for one person
-or a whole household: an open-source alternative to Grok Bot that keeps
-your data on your own server. Its characters are called **sprigs**. They
-live in your Discord or Telegram, remember you, take a little initiative,
-and stay true to who they are.
+A self-hosted, open-source **homelab bot**. Thicket is one bot, **Patch**,
+that you connect to your homelab and talk to in Discord, Telegram or its
+own web app. Patch watches your Docker hosts, Proxmox VE cluster and
+TrueNAS server. They dig into problems as soon as they start, help you
+fix them, and keep suggesting ways to make the lab better. Patch
+genuinely loves doing it. Everything runs on your own server, and your
+data stays there.
 
-Each person has private sprigs of their own, the household shares family
-sprigs, and kids get kid sprigs that are locked down in code
-([Households](docs/household.md)). The core stays small: integrations are
-adapters you connect.
+- **Watches, so you don't have to.** A trigger checks for issues every
+  few minutes: containers crash-looping or failing health checks, VMs
+  that should be running, storage filling up, failed backups, degraded
+  ZFS pools, TrueNAS alerts. You hear about a problem when it starts,
+  once.
+- **Investigates before it reports.** Patch reads the logs, the exit
+  code, the health-check output and the failed task's message first. Then
+  they tell you what broke, the likely cause, how sure they are, and what
+  they'd do, with the exact command or compose change.
+- **Asks before touching anything.** Reading is free. Restarting a
+  container or starting a VM always asks you first. Anything else is
+  written out for you to run. Nothing destructive happens without a
+  warning and a backup check.
+- **Proactively improves the lab.** Off-box backups you never
+  test-restored, containers without health checks, storage trending
+  full, single points of failure: Patch suggests one improvement at a
+  time, when the moment's right, plus a weekly review.
+- **Remembers your setup.** Patch remembers your hardware, what runs
+  where, what matters most, and every incident with its fix, so you never
+  explain your lab twice. Memory maintains itself: a cheap model reviews
+  quiet conversations, and code validates every change. Ask "what do you
+  remember?" or "forget that".
+- **Safe by default.** The homelab plugin's keys never leave its
+  container. Thicket's own secrets are encrypted and never reach the
+  model or the logs. Tool output (logs, alerts) is treated as data, not
+  instructions. Spend caps, model fallback, loop limits.
 
-Talk to them in Discord, in the built-in web app, or both. The web app
-installs on your phone and desktop and shows every sprig at once, and
-there's a [desktop app](docs/desktop.md) for macOS, Windows and Linux with
-a tray icon and native notifications.
+Thicket is one Go binary and one SQLite file, plus two small containers:
+the homelab plugin, and an optional sandbox computer Patch can use for
+scripts. No vector database. You set it up by telling the homelab plugin
+what to watch ([The homelab bot](docs/homelab.md)) and talking to Patch.
 
-Thicket is one Go binary and one SQLite file, plus an optional sandbox
-container that sprigs use as their computer. No vector database. The core
-bundles no browser, mailbox or speech engine; plugins are optional
-containers you start and give to a sprig yourself
-([Plugins](docs/plugins.md)). You set it up by talking to Juni, the first
-sprig.
-
-- **Characters that feel alive.** Each sprig is one Markdown file: name,
-  personality, voice rules, relationships, tools. Each keeps its own
-  memories of you, follows up on things you mentioned, and knows the
-  others. A personality check runs before each reply goes out.
-- **Memory that maintains itself.** When a conversation goes quiet, a cheap
-  model reviews it and proposes memory changes. Code validates every change
-  before it is written: duplicates merge, small talk expires, and memories
-  you set yourself are never touched. Ask "what do you remember about me?"
-  or "forget that".
-- **Conversational setup.** First-run onboarding, new sprigs, integrations
-  and scheduled jobs are all set up in chat. You don't edit config files.
-- **Safe by default.** Secrets are encrypted and never reach the model or
-  the logs. Risky actions ask for your OK. Tool output is treated as data,
-  not instructions. Spend caps, model fallback, loop limits.
-- **Fails loudly.** When something breaks, a sprig tells you in chat. Job
-  history tells "nothing found" apart from "broke".
+Thicket grew out of a family of AI companions ("sprigs"), and that
+machinery is still there if you want it: you can ask Patch for another
+character, and households, kid sprigs, email and a browser are still
+available ([Households](docs/household.md), [Plugins](docs/plugins.md)).
 
 ## Quick start
 
@@ -76,21 +81,30 @@ Raspberry Pi 4 or 5 (the images are built for amd64 and arm64).
      default ([Matrix](docs/matrix.md)).
    - **Timezone, spend caps, and who the owner is.**
 
-3. **Start it.**
+3. **Tell it what to watch.** In the `homelab` service of
+   `docker-compose.yml` (or a `.env` file beside it), set what you have:
+   `HOMELAB_DOCKER_HOSTS` (through a docker-socket-proxy),
+   `HOMELAB_PROXMOX_URL` and `HOMELAB_PROXMOX_TOKEN`, and
+   `HOMELAB_TRUENAS_URL` and `HOMELAB_TRUENAS_API_KEY`. All of them are
+   optional and can be added later. [The homelab bot](docs/homelab.md)
+   covers each step, including the API-token permissions.
+
+4. **Start it.**
 
    ```bash
    docker compose up -d
    ```
 
-4. **Say hello.** Open the sign-in link `init` printed (the web app, at
+5. **Say hello.** Open the sign-in link `init` printed (the web app, at
    `http://localhost:8080`), or DM the bot (on Telegram, open it and press
-   Start). Juni introduces herself and takes it from there.
+   Start). Patch introduces themselves, asks about your lab, takes a look
+   at it, and offers to set up the issue watch and a weekly review.
 
 Prefer not to use a terminal? Skip step 2: paste `docker-compose.yml` into
 Portainer (Stacks → Add stack), deploy, and open the sign-in link from the
-container's log. Juni asks for the model key in chat instead, and connects
-Discord or Telegram there too: tell her "connect Discord" and send her the
-bot token. She connects it on the spot, with no restart, and gives you
+container's log. Patch asks for the model key in chat instead, and connects
+Discord or Telegram there too: tell them "connect Discord" and send them the
+bot token. They connect it on the spot, with no restart, and gives you
 the link that adds the bot to your server. Tokens can
 also be given as `DISCORD_TOKEN` / `TELEGRAM_TOKEN` environment variables;
 they are stored encrypted on first start, and `thicket init --from-env`
@@ -119,7 +133,7 @@ as it was and tells you to stay on the old version
 
 The first person to DM the bot becomes the owner, unless you set
 `THICKET_OWNER_DISCORD_ID` or `THICKET_OWNER_TELEGRAM_ID`. Using both apps?
-Ask Juni to link the other one: she DMs you a one-time code to send from
+Ask Patch to link the other one: they DM you a one-time code to send from
 there, and you keep one profile and one set of memories.
 
 Not sure something's right? `docker compose exec thicket thicket doctor`
@@ -170,7 +184,7 @@ Three ways, all ending in the same 30-day session (90 days at most):
   follows the group; the owner's never changes) and keep everyone else
   out.
 - **One-time link**, as before:
-  - **From Discord:** DM Juni "send me a web app link". The link is posted by
+  - **From Discord:** DM Patch "send me a web app link". The link is posted by
     Thicket itself and never passes through the model.
   - **From the server:** `docker compose exec thicket thicket web link`.
   - **Fresh install without Discord:** the link is printed in the container
@@ -188,7 +202,7 @@ to the chat app you last wrote from, preferring Telegram or Discord over
 the web app when you have both; say "reach me on Telegram" to choose (for
 every sprig, or one). If that app fails, your other linked apps are
 tried. Web-only users get them in the sprig's thread (with a browser
-notification if turned on), and Juni mentions once that a chat app would
+notification if turned on), and Patch mentions once that a chat app would
 bring them to their phone.
 
 To use it away from home, put it behind a reverse proxy with HTTPS and set
@@ -200,7 +214,7 @@ cookies (`Secure` over HTTPS).
 
 - In DMs, just talk. The sprig you spoke to last keeps the conversation.
 - Address someone by name to switch: `Pip, what's on tomorrow?`
-- Or let Thicket pick: ask Juni to turn on `auto_route` and a message
+- Or let Thicket pick: ask Patch to turn on `auto_route` and a message
   that names nobody goes to the sprig whose role fits it ("what's on
   tomorrow?" reaches Pip). The sprig already talking keeps the
   conversation unless the message is plainly for someone else, and any
@@ -215,10 +229,10 @@ cookies (`Secure` over HTTPS).
   them answer everything there. Telegram groups work the same way, with
   [one setting to change](docs/telegram.md#groups) for addressing by name,
   and so do [Matrix rooms](docs/matrix.md#rooms).
-- Ask Juni to bring someone on: "I need help keeping on top of my
-  calendar". She interviews you (job, personality, voice, tools,
-  schedule), the new sprig introduces itself as a preview, you tweak it,
-  then she shows you every file it will get as a diff and nothing goes
+- Want a second character after all? Ask Patch to bring someone on: "I
+  need help keeping on top of my calendar". They interview you (job,
+  personality, voice, tools, schedule), the new sprig introduces itself as
+  a preview, you tweak it, then Patch shows you every file it will get as a diff and nothing goes
   live until you approve. New sprigs start at `draft` and earn trust:
   they can ask for more, with their track record attached
   ([details](docs/characters.md#bringing-on-a-new-sprig)).
@@ -238,7 +252,7 @@ cookies (`Secure` over HTTPS).
   message. Other files (Word documents, for example) are passed on by
   name only.
 - PDFs are read by the model itself when it can, otherwise by OpenRouter's
-  OCR ($2 per 1,000 pages). Ask Juni to set `pdf_engine` to
+  OCR ($2 per 1,000 pages). Ask Patch to set `pdf_engine` to
   `cloudflare-ai` (free, text only), `mistral-ocr` (best for scans) or
   `native`; the default is `auto`. On a local model server, Thicket reads
   the text of PDFs itself (no OCR, so not scanned ones).
@@ -298,7 +312,7 @@ cookies (`Secure` over HTTPS).
   or `act` ([details](docs/mcp.md#approvals-and-permission-levels)).
 - Nothing fails silently: failed or interrupted jobs and tasks, and
   results that couldn't be delivered, land in a "needs you" inbox. Ask
-  Juni "what needs me?" or run `thicket inbox`.
+  Patch "what needs me?" or run `thicket inbox`.
 - Changed your mind? Say **stop** (or "never mind", 🛑, `/stop`) while a
   sprig is working: it stops at once, tells you anything it had already
   done, and sets aside messages you sent in the meantime. With no reply
@@ -335,15 +349,15 @@ cookies (`Secure` over HTTPS).
 ## Configuration
 
 Everything has a sane default. Settings marked *chat* can also be changed
-by asking Juni (as the owner), and the chat value wins.
+by asking Patch (as the owner), and the chat value wins.
 
 | Variable | Default | |
 |---|---|---|
-| `DISCORD_TOKEN` | | Discord bot token; without it (and `TELEGRAM_TOKEN`) Thicket runs as a web app only. Stored encrypted on first start, so you can then remove it ([details](docs/operations.md#secrets)). Optional: an admin can send the token to Juni in a DM instead, which connects Discord while Thicket runs |
+| `DISCORD_TOKEN` | | Discord bot token; without it (and `TELEGRAM_TOKEN`) Thicket runs as a web app only. Stored encrypted on first start, so you can then remove it ([details](docs/operations.md#secrets)). Optional: an admin can send the token to Patch in a DM instead, which connects Discord while Thicket runs |
 | `TELEGRAM_TOKEN` | | Telegram bot token ([details](docs/telegram.md)); stored like `DISCORD_TOKEN` |
 | `THICKET_OWNER_DISCORD_ID` | first DM | your Discord user id |
 | `THICKET_OWNER_TELEGRAM_ID` | first DM | your numeric Telegram user id |
-| `THICKET_ALLOWED_USERS` | | comma-separated user ids allowed in, plain or as `telegram:ID` / `discord:ID` (or ask Juni to invite someone) |
+| `THICKET_ALLOWED_USERS` | | comma-separated user ids allowed in, plain or as `telegram:ID` / `discord:ID` (or ask Patch to invite someone) |
 | `THICKET_DISCORD_CHANNELS` | | Discord channel ids where sprigs answer every message |
 | `THICKET_COMMONS_CHANNEL` | | a channel where sprigs hand work to each other by @mention ([details](docs/triggers.md#the-commons)); a Discord id, or `telegram:ID` |
 | `THICKET_TELEGRAM_CHATS` | | Telegram group ids where sprigs answer every message |
@@ -351,7 +365,7 @@ by asking Juni (as the owner), and the chat value wins.
 | `THICKET_MATRIX_TOKEN` | | the Matrix bot account's access token; stored like `DISCORD_TOKEN` |
 | `THICKET_OWNER_MATRIX_ID` | first DM | your Matrix id, `@you:example.org` |
 | `THICKET_MATRIX_ROOMS` | | Matrix room ids where sprigs answer every message |
-| `OPENROUTER_API_KEY` | | optional; Juni can collect it in a DM |
+| `OPENROUTER_API_KEY` | | optional; Patch can collect it in a DM |
 | `THICKET_MODEL_URL` *chat* | OpenRouter | a local OpenAI-compatible server instead, e.g. `http://host.docker.internal:11434/v1` ([details](docs/local-models.md)) |
 | `THICKET_PROVIDER` | | a hosted provider instead of OpenRouter, e.g. `groq` or `opencode-go` ([list](docs/providers.md)); sets `THICKET_MODEL_URL` |
 | `THICKET_MODEL_API_KEY` | | key for that provider, or for your server if it wants one |
@@ -404,23 +418,23 @@ newer Thicket) and nothing is touched if it doesn't pass. Stop Thicket
 before restoring over an existing install, then pass `--force`; the old
 files are kept beside the new ones.
 
-For backups on a schedule, give Thicket a folder (ask Juni, or
+For backups on a schedule, give Thicket a folder (ask Patch, or
 `thicket settings set backup_dir /backups`). In Docker it has to be a
 mounted folder, such as `- /mnt/nas/thicket:/backups` under `volumes:`.
 `backup_schedule` is a cron line (default `0 3 * * *`, 03:00 daily) and
 `backup_keep` is how many to keep (default 7). A backup that fails goes to
-your needs-you list and Juni tells you; the dashboard's Health section
+your needs-you list and Patch tells you; the dashboard's Health section
 shows when the last one ran and how big it was.
 
 Thicket also keeps a daily database snapshot in `/data/backups` (last 7),
 and snapshots before any schema migration. Memory reviews can be undone
 one by one: `thicket memory runs`, then `thicket memory rollback RUN_ID`
-(or ask Juni).
+(or ask Patch).
 
 Share a sprig with `thicket export-sprig pip`: one `pip.sprig` file with
 its character, routines, the skills it uses, avatar and voice tests. Add
 someone else's with `thicket import-sprig pip.sprig`, or send the file to
-Juni in chat. Secrets and chats never travel with a sprig, and memories
+Patch in chat. Secrets and chats never travel with a sprig, and memories
 only when you add `--memories` (for moving a sprig to a new Thicket);
 imported sprigs start at draft and lose integration and admin access until
 you grant it. See [Sharing a sprig](docs/characters.md#sharing-a-sprig).
@@ -433,6 +447,7 @@ see [Bringing a character from another app](docs/characters.md#bringing-a-charac
 
 ## Docs
 
+- [The homelab bot: what Patch watches and how to set it up](docs/homelab.md)
 - [Writing a sprig](docs/authoring.md): personality, voice, tools,
   routines, looks, voice tests, sharing
 - [Character file reference](docs/characters.md)

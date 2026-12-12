@@ -115,7 +115,7 @@ the database, so it works while Thicket is down) and
 
 ### `GET /api/v1/sprigs`
 
-`{"sprigs": [{"id": "juniper", "name": "Juni", "role": "…", "host": true}]}`
+`{"sprigs": [{"id": "juniper", "name": "Patch", "role": "…", "host": true}]}`
 
 ### `GET /api/v1/jobs`
 

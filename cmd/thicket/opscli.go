@@ -191,7 +191,7 @@ func printCosts(ctx context.Context, db *store.Store, st *settings.Settings, sin
 	if line := budget.MixLine(mix); line != "" {
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, line)
-		fmt.Fprintf(out, "history_tokens is %s; document_chars is %d. To make each reply cheaper, ask Juni to lower either (\"set history_tokens to 6000\").\n",
+		fmt.Fprintf(out, "history_tokens is %s; document_chars is %d. To make each reply cheaper, ask Patch to lower either (\"set history_tokens to 6000\").\n",
 			historySetting(ctx, st), st.Int(ctx, "document_chars"))
 	}
 	if estN > 0 {
@@ -329,7 +329,7 @@ func voiceCheckCmd(args []string, out io.Writer) error {
 		}
 	}
 	if !a.Engine.ModelReady(ctx) {
-		return errors.New("no model is set up yet: DM Juni first")
+		return errors.New("no model is set up yet: DM Patch first")
 	}
 	return runVoiceCheck(ctx, a, c, *record, out)
 }

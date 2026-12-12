@@ -119,7 +119,7 @@ func characterImportCmd(cfg *config.Config, args []string, in io.Reader, out io.
 		_ = db.SetToolLevel(ctx, c.ID, store.AnyTool, "")
 		return fmt.Errorf("%w (nothing was imported)", cause)
 	}
-	// Like sprigs Juni brings on, an import starts with every tool at draft.
+	// Like sprigs Patch brings on, an import starts with every tool at draft.
 	if err := db.SetToolLevel(ctx, c.ID, store.AnyTool, store.LevelDraft); err != nil {
 		return undo(err)
 	}
@@ -140,7 +140,7 @@ func characterImportCmd(cfg *config.Config, args []string, in io.Reader, out io.
 	if owner != nil {
 		fmt.Fprintf(out, "Saved %s for %s.\n", plural(len(d.Memories), "memory", "memories"), userLabel(owner))
 	}
-	fmt.Fprintln(out, "Tools start at draft. Ask Juni to adjust anything that doesn't feel right.")
+	fmt.Fprintln(out, "Tools start at draft. Ask Patch to adjust anything that doesn't feel right.")
 	return nil
 }
 

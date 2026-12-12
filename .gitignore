@@ -9,3 +9,6 @@ thicket-export-*.tar.gz
 /plugins/mail/mail
 /plugins/voice/voice
 /plugins/browser/node_modules/
+
+# design review captures (impeccable)
+/.impeccable/review/
