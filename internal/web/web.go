@@ -61,6 +61,7 @@ type Status struct {
 	SpendMon  float64         `json:"spend_month"`
 	BudgetDay float64         `json:"budget_day"`
 	BudgetMon float64         `json:"budget_month"`
+	Autofix   bool            `json:"autofix"` // the bot fixes common problems on its own
 }
 
 type Adapter struct {
@@ -97,6 +98,8 @@ type Adapter struct {
 	// PingEvery is how often an open event stream is kept alive and its
 	// session re-checked (default 25s).
 	PingEvery time.Duration
+	// Lab is the homelab snapshot for the call screen (nil: none).
+	Lab LabStatus
 	// Memories serves the memory screen (the engine).
 	Memories MemoryKeeper
 	// Digest is the weekly digest's schedule and each person's choice of
@@ -326,6 +329,7 @@ func (a *Adapter) Handler() http.Handler {
 	mux.HandleFunc("GET /api/chats/{chat}/messages/{id}/audio", a.auth(a.audio))
 	mux.HandleFunc("PUT /api/sprigs/{id}/voice", a.auth(a.setVoice))
 	mux.HandleFunc("GET /api/events", a.auth(a.events))
+	mux.HandleFunc("GET /api/lab", a.auth(a.lab))
 	// The calendar and kid chats screens (same handlers as API v2).
 	mux.HandleFunc("GET /api/calendar", a.auth(a.v2Calendar))
 	mux.HandleFunc("GET /api/calendars", a.auth(a.v2Calendars))

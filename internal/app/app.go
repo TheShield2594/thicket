@@ -347,6 +347,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.Web.Admin = a.Engine
 	a.Chars.OnLoad(a.Web.RosterChanged)
 	a.Web.Memories = a.Engine
+	a.Web.Lab = a.labStatus
 	a.Web.Digest = a.Engine
 	a.Web.Calendar = a.Calendar
 	a.Web.BaseURL = cfg.WebBaseURL()
@@ -556,7 +557,7 @@ func (a *App) health(ctx context.Context) map[string]server.Check {
 }
 
 func (a *App) webStatus(ctx context.Context, admin bool) web.Status {
-	st := web.Status{Channels: map[string]bool{}, ModelKey: a.Engine.ModelReady(ctx)}
+	st := web.Status{Channels: map[string]bool{}, ModelKey: a.Engine.ModelReady(ctx), Autofix: a.Settings.Bool(ctx, "homelab.autofix")}
 	for _, ch := range a.chanList() {
 		st.Channels[ch.Name()] = ch.Connected()
 	}
