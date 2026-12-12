@@ -25,7 +25,7 @@ func finishJob(ctx context.Context, a *App, j *store.Job, out string) {
 	a.Engine.JobFinished(ctx, *j, scheduler.Result{Status: "ok", Output: out}, time.Time{})
 }
 
-// A job finishing at 02:00, inside Juni's quiet hours (22:00-08:00), is
+// A job finishing at 02:00, inside Patch's quiet hours (22:00-08:00), is
 // held, survives in the database, and is delivered after 08:00, once.
 func TestJobOutputWaitsForQuietHoursToEnd(t *testing.T) {
 	a, fc, _, ctx := setup(t)
@@ -47,7 +47,7 @@ func TestJobOutputWaitsForQuietHoursToEnd(t *testing.T) {
 	srv := httptest.NewServer(a.Dashboard.Handler())
 	defer srv.Close()
 	session, _ := a.DB.CreateWebSession(ctx, owner.ID, "test", web.SessionTTL)
-	if _, body := getDashboard(t, srv, session); !strings.Contains(body, "Unprompted messages to you today: 0 of 3 · 1 held for later") {
+	if _, body := getDashboard(t, srv, session); !strings.Contains(body, "Unprompted messages to you today: 0 of 6 · 1 held for later") {
 		t.Fatalf("dashboard doesn't show the budget and held message:\n%s", body)
 	}
 
@@ -72,9 +72,9 @@ func TestJobOutputWaitsForQuietHoursToEnd(t *testing.T) {
 	}
 }
 
-// Three proactive messages a day per sprig and person by default: the
-// fourth is held for the next day's budget, replies never count, and a
-// message held more than a day goes to the inbox instead.
+// A sprig's daily budget of proactive messages (the homelab bot's is 6):
+// the next one is held for the next day's budget, replies never count,
+// and a message held more than a day goes to the inbox instead.
 func TestFourthProactiveMessageIsHeld(t *testing.T) {
 	a, fc, _, ctx := setup(t)
 	onboard(t, a, fc, ctx)
@@ -83,14 +83,16 @@ func TestFourthProactiveMessageIsHeld(t *testing.T) {
 	set := clockAt(a, day.Add(10*time.Hour))
 	j, _ := a.DB.CreateJob(ctx, store.Job{UserID: owner.ID, Character: "juniper", Name: "Pings", Schedule: "0 * * * *", Prompt: "x"})
 
-	for i := 1; i <= 3; i++ {
+	host, _ := a.Chars.Host()
+	budget := host.DailyBudget()
+	for i := 1; i <= budget; i++ {
 		finishJob(ctx, a, j, "ping "+itoa(int64(i)))
 		a.Engine.HandleIncoming(ctx, dm("thanks!")) // a reply: doesn't count
 	}
-	if got := strings.Count(sentText(fc.take()), "ping "); got != 3 {
-		t.Fatalf("first three proactive messages: %d sent", got)
+	if got := strings.Count(sentText(fc.take()), "ping "); got != budget {
+		t.Fatalf("first %d proactive messages: %d sent", budget, got)
 	}
-	finishJob(ctx, a, j, "ping 4")
+	finishJob(ctx, a, j, "ping over budget")
 	if out := fc.take(); len(out) != 0 {
 		t.Fatalf("fourth proactive message sent: %+v", out)
 	}
@@ -107,15 +109,17 @@ func TestFourthProactiveMessageIsHeld(t *testing.T) {
 	// Next morning (after quiet hours) it goes out with the new budget.
 	set(day.Add(24*time.Hour + 9*time.Hour))
 	a.Engine.FlushHeld(ctx)
-	if out := fc.take(); len(out) != 1 || !strings.Contains(out[0].text, "ping 4") || !strings.Contains(out[0].text, "used up the day's messages") {
+	if out := fc.take(); len(out) != 1 || !strings.Contains(out[0].text, "ping over budget") || !strings.Contains(out[0].text, "used up the day's messages") {
 		t.Fatalf("next day: %+v", out)
 	}
 
-	// Day two: 1 used by the held one, two more, then one held...
-	finishJob(ctx, a, j, "ping 5")
-	finishJob(ctx, a, j, "ping 6")
+	// Day two: 1 used by the held one, the rest of the budget, then one
+	// held...
+	for i := 2; i <= budget; i++ {
+		finishJob(ctx, a, j, "ping day2-"+itoa(int64(i)))
+	}
 	finishJob(ctx, a, j, "ping 7")
-	if got := strings.Count(sentText(fc.take()), "ping "); got != 2 {
+	if got := strings.Count(sentText(fc.take()), "ping "); got != budget-1 {
 		t.Fatalf("day two: %d sent", got)
 	}
 	// ...that's stale by the time the budget allows it: inbox, not chat.

@@ -219,7 +219,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 		a.startErr("A character file has problems, so I skipped it: " + le.Error())
 	}
 	if _, ok := a.Chars.Host(); !ok {
-		return nil, errors.New("no host character could be loaded; fix or delete the files in " + cfg.CharactersDir + " (Juniper is recreated if juniper.md is missing)")
+		return nil, errors.New("no host character could be loaded; fix or delete the files in " + cfg.CharactersDir + " (the host, Patch, is recreated if juniper.md is missing)")
 	}
 
 	// The address and key are read per call: onboarding can switch to a
@@ -711,6 +711,11 @@ func (a *App) reportStartup(ctx context.Context, mcpDone <-chan struct{}, interr
 	if len(errs) > 0 {
 		a.Engine.Notify(ctx, "startup:"+strings.Join(errs, "|"), 12*time.Hour, "error",
 			"I just woke up and found some problems:\n- "+strings.Join(errs, "\n- "))
+	}
+	if a.Chars.LegacyHostKept() {
+		a.Engine.Notify(ctx, "legacy-host-kept", 30*24*time.Hour, "info",
+			"Heads-up: Thicket is now a single homelab bot, Patch, but your host file (juniper.md) was edited by hand, so I kept it as it is. "+
+				"To switch, move juniper.md out of the characters folder and restart: Patch takes over with the same memories and routines. docs/homelab.md has more.")
 	}
 }
 

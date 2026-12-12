@@ -51,7 +51,7 @@ func TestLocalModelOnboarding(t *testing.T) {
 		!strings.Contains(out[0].text, "llama3.1:8b") || strings.Contains(out[0].text, "embed") {
 		t.Fatalf("connect: %+v", out)
 	}
-	if !strings.Contains(out[1].text, "Juni") { // onboarding carries on, now with a model
+	if !strings.Contains(out[1].text, "Patch") { // onboarding carries on, now with a model
 		t.Fatalf("onboarding didn't continue: %+v", out)
 	}
 	for k, want := range map[string]string{"model_url": srv.URL + "/v1", "model": "qwen2.5:14b", "cheap_model": "qwen2.5:14b", "fallback_model": "qwen2.5:14b"} {

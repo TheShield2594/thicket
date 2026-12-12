@@ -17,7 +17,7 @@ kids get sprigs of their own that are locked down in code.
 household often has two adults who both run things, but only one
 owner, whose role can't be changed and who alone can pause everything.
 
-Admins add people by asking Juni ("add my wife's sprig", "invite my
+Admins add people by asking Patch ("add my wife's sprig", "invite my
 housemate", "invite 1234567890 on Discord as a kid"), from the dashboard's
 invite link, or with the app API (`POST /api/v2/household/invites` with
 `"role": "kid"`). Role changes go in the [trail](#the-trail) and can be
@@ -25,7 +25,7 @@ undone.
 
 ## Adding someone, start to finish
 
-Ask Juni: "add my partner's sprig". She asks their name and how they'll
+Ask Patch: "add my partner's sprig". They ask their name and how they'll
 chat, and posts one invite link (valid 7 days, single use) for you to send
 them privately:
 
@@ -36,22 +36,22 @@ them privately:
 - **Discord**: they need to share a server with the bot. They DM the bot
   the `join-…` code from the invite.
 
-As soon as they arrive, Juni greets *them* (never you): she learns their
+As soon as they arrive, Patch greets *them* (never you): Patch learns their
 name, explains in two lines what's private and what's shared, introduces
 the family sprigs, points them to the calendar, and offers to make them a
 sprig of their own. If the invite asked for one ("add my partner's
-sprig", or `own_sprig` in the API), she goes straight to that interview.
+sprig", or `own_sprig` in the API), Patch goes straight to that interview.
 You never see the interview, the preview, the approval or the sprig.
 
 The same short tour happens on the first message of anyone who joins an
-existing household some other way (an id you gave Juni, a chat app
-account added later), admins included: only the owner gets the full setup tour. The family sprigs she introduces
+existing household some other way (an id you gave Patch, a chat app
+account added later), admins included: only the owner gets the full setup tour. The family sprigs Patch introduces
 are listed by Thicket, never anyone's private sprigs. It happens once:
 when they've had it (or skip it), it's done.
 
 Kids are greeted by their kid sprig instead: a short, kid-sized hello on
 arrival if they came through an invite, else on their first message, and
-only once. Nothing about grown-up features, and Juni never talks to kids.
+only once. Nothing about grown-up features, and Patch never talks to kids.
 
 ## Private means private
 
@@ -63,12 +63,12 @@ Another adult's solo sprig is theirs alone, whoever you are:
 - The app API leaves it out of the trail and lists it in the household
   only as `{"tier": "solo", "private": true, "belongs_to": 3}`. Its live
   state isn't sent to anyone else's dashboard.
-- In chat, Juni's activity and spend reports label it the same way, and
+- In chat, Patch's activity and spend reports label it the same way, and
   admins can't change its tools or permission levels.
 - Memories and chats were already per person; nobody else can read them.
 
 Whoever runs the server can technically open the database file, which
-holds everything. Thicket won't show it to them, and Juni says so plainly
+holds everything. Thicket won't show it to them, and Patch says so plainly
 when you add someone.
 
 ## Who may change a sprig
@@ -82,7 +82,7 @@ permission levels, trust upgrades, exec, granted paths, and pausing it.
 | family | the household owner and admins |
 | kid | the household owner and admins (it stays locked to read whatever they set) |
 
-So a member can change their own solo sprigs' levels ("Juni, let Wren
+So a member can change their own solo sprigs' levels ("Patch, let Wren
 add to my reading list without asking") but not a family sprig's or
 anyone else's. A level set for every sprig is household policy for
 shared sprigs: it doesn't reach solo sprigs, not even for core tools like
@@ -140,8 +140,8 @@ voice:
 ---
 ```
 
-Admins create them by asking Juni, through `POST /api/v2/kid-sprigs`, or
-by writing the file. In chat, Juni asks which kids it's for, who its
+Admins create them by asking Patch, through `POST /api/v2/kid-sprigs`, or
+by writing the file. In chat, Patch asks which kids it's for, who its
 parents are, and a name and personality (`create_kid_sprig`); the new
 sprig says hello in the chat as it would to the kid, and then the admin
 sees a parent preview (who it talks to, who its parents are, that it
@@ -153,9 +153,9 @@ and the kid gets a first hello from it. Their parents then decide what
 it may use (in the web app, or `PATCH /api/v2/kid-sprigs/bramble/access`).
 A kid sprig whose file was written by hand can't be changed by its
 parents afterwards (Thicket never overwrites a hand-edited file), so
-prefer Juni or the API.
+prefer Patch or the API.
 Two ready-made kid sprigs come with Thicket, a homework helper and a
-reading buddy: ask Juni, or `thicket sprig starter reading-buddy --kid
+reading buddy: ask Patch, or `thicket sprig starter reading-buddy --kid
 NAME`. The admin who adds one becomes its parent and sees everything it
 will be first ([Starter sprigs](authoring.md#starter-sprigs)).
 
@@ -185,7 +185,7 @@ change.
 - **No talking out loud** unless a parent allows `voice`: then the kid
   sprig answers a voice message with one, like any sprig.
   [`TestKidSprigSpeaksOnlyWithParentsSayso`](../internal/app/speech_test.go)
-- **Kids talk only to their kid sprigs.** Naming Juni or a family sprig
+- **Kids talk only to their kid sprigs.** Naming Patch or a family sprig
   doesn't reach it, and adults can't chat with a kid sprig.
   [`TestKidSprigBoundaries`](../internal/app/household_test.go)
 - **Only its parents change what it may use, or its limits,** and every
@@ -261,7 +261,7 @@ memory apart from facts: edit, lock, undo or delete any of it, or add
 - **Safety alerts.** If a kid's message touches self-harm, a stranger
   asking for personal details (where they live, their school, photos, to
   meet), signs of abuse or grooming, or bullying, each parent gets a
-  message from Juni with what was said. A cheap model screens messages
+  message from Patch with what was said. A cheap model screens messages
   that contain a warning word; messages about self-harm alert even if
   that check fails. Alerts are at most one an hour per kid and concern, go
   in the trail, and never block the chat.
@@ -297,7 +297,7 @@ safety check hears what was said. If the day's count can't be read, the
 sprig says it can't check chat time right now rather than assuming
 there's time left.
 
-Parents set them by asking Juni ("no Bramble after 8 on school nights,
+Parents set them by asking Patch ("no Bramble after 8 on school nights,
 and 30 minutes a day": `kid_limits`), on the kid sprig's page in the web
 app, or with `PUT /api/v2/kid-sprigs/bramble/limits`
 (`{"hours": "07:00-20:00", "school_nights": "20:00", "daily_minutes": 30, "daily_messages": 0}`).
@@ -311,7 +311,7 @@ limits:
 ```
 
 Only its parents can change them; every change goes in the trail and
-can be undone. Kids never reach Juni or anything that changes a sprig.
+can be undone. Kids never reach Patch or anything that changes a sprig.
 
 ## Reports for parents
 
@@ -321,7 +321,7 @@ Each parent chooses how they hear about the kid sprigs they look after
 
 - **weekly** (the default): in the weekly digest, the kid sprig's
   section adds time spent and the topics of the week;
-- **daily**: a message from Juni each day at `digest.time`, per kid
+- **daily**: a message from Patch each day at `digest.time`, per kid
   sprig, for the calendar day before (midnight to midnight, in your
   timezone): time spent, topics in a sentence or two,
   anything the safety check flagged, and what it cost. Nothing is sent
@@ -335,7 +335,7 @@ kid sprig's. [`TestKidReports`](../internal/app/kidsafety_test.go)
 
 ## The weekly digest
 
-Once a week Juni sends each adult one short message about their week:
+Once a week Patch sends each adult one short message about their week:
 for each sprig they can see, what it did (job runs, replies, what it put
 on the calendar or changed, from the trail), what's waiting on them
 (open inbox items and approvals), and what it cost that week against its
@@ -343,8 +343,8 @@ cap, with a total and a link to the dashboard for the rest.
 
 - **When:** `digest.day` (default `sunday`) at `digest.time` (default
   `18:00`), in each person's own timezone. `digest.day off` stops it for
-  the household. It waits for the end of Juni's quiet hours, sends
-  nothing while Thicket or Juni is paused, and is not limited by Juni's
+  the household. It waits for the end of Patch's quiet hours, sends
+  nothing while Thicket or Patch is paused, and is not limited by Patch's
   daily message budget (nor does it count against it). A digest that
   can't go out within a day of its time is skipped for that week.
 - **What each person sees:** their own solo sprigs and the family
@@ -366,7 +366,7 @@ cap, with a total and a link to the dashboard for the rest.
   daily cap (`budget.character.<id>.daily_usd`), and the digest says so:
   "$0.30 of a $7.00 week (7 × $1.00 daily cap)", or "no cap of its own".
   The total is the sum of the amounts that person was shown.
-- **Quiet weeks** get one line. Tell Juni "skip the digest when there's
+- **Quiet weeks** get one line. Tell Patch "skip the digest when there's
   nothing in it" (or "turn my weekly digest off", or "show me my
   digest") to change that for you; it's the `weekly_digest` tool. The
   same choice (every week, only weeks with something in it, or off) is

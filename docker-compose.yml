@@ -1,7 +1,9 @@
-# Thicket, plus a sandbox computer for sprigs. Paste this into Portainer as a stack,
-# or run `docker compose up -d`. Nothing is required: without DISCORD_TOKEN or
-# TELEGRAM_TOKEN Thicket runs as a web app only (the sign-in link is in the
-# logs). Juni asks for everything else in chat.
+# Thicket, your homelab bot, plus the homelab plugin that lets it watch your Docker
+# hosts, Proxmox and TrueNAS, and a sandbox computer. Paste this into Portainer as a
+# stack, or run `docker compose up -d`. Nothing is required: without DISCORD_TOKEN or
+# TELEGRAM_TOKEN Thicket runs as a web app only (the sign-in link is in the logs).
+# Tell the bot what to watch in the `homelab` service below (docs/homelab.md); it
+# asks for everything else in chat.
 services:
   thicket:
     # Released images, for amd64 and arm64 (a Raspberry Pi 4/5 works).
@@ -21,7 +23,7 @@ services:
       # Optional chat apps. Leave both empty to use only the web app.
       # Tokens and keys set here are stored encrypted on first start; after
       # that you can delete them from this file. Or never put them here: send
-      # the bot token to Juni in the web app and she connects it on the spot
+      # the bot token to Patch in the web app and it connects on the spot
       # (or `docker compose exec thicket thicket secrets set discord_token`).
       DISCORD_TOKEN: ${DISCORD_TOKEN:-}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
@@ -35,7 +37,7 @@ services:
       THICKET_SECRET_KEY: ${THICKET_SECRET_KEY:-}
       # Or, with Docker secrets (see the commented `secrets:` blocks below):
       # THICKET_SECRET_KEY_FILE: /run/secrets/thicket_secret_key
-      # Optional. You can also paste the key to Juni in a DM instead.
+      # Optional. You can also paste the key to Patch in a DM instead.
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       # Optional single sign-on (Authentik, Authelia, Keycloak...). Needs THICKET_PUBLIC_URL;
       # register <public url>/auth/oidc/callback with the provider. See README "Signing in".
@@ -47,7 +49,7 @@ services:
       THICKET_OIDC_ADMIN_GROUP: ${THICKET_OIDC_ADMIN_GROUP:-}
       # Optional. A local OpenAI-compatible model server instead of OpenRouter
       # (see docs/local-models.md), e.g. http://host.docker.internal:11434/v1 for Ollama.
-      # You can also just send Juni the address in a DM.
+      # You can also just send Patch the address in a DM.
       THICKET_MODEL_URL: ${THICKET_MODEL_URL:-}
       THICKET_MODEL_API_KEY: ${THICKET_MODEL_API_KEY:-}
       # Optional. A hosted provider instead of OpenRouter, with its key in
@@ -59,7 +61,7 @@ services:
       # Optional. 1 sends fetch_page through HTTPS_PROXY/HTTP_PROXY, if your network needs one
       # (see docs/web.md for the trade-off). Set those variables here too.
       THICKET_WEB_PROXY: ${THICKET_WEB_PROXY:-}
-      # Optional overrides; each can also be changed later by asking Juni.
+      # Optional overrides; each can also be changed later by asking Patch.
       THICKET_MODEL: ${THICKET_MODEL:-}
       THICKET_FALLBACK_MODEL: ${THICKET_FALLBACK_MODEL:-}
       THICKET_CHEAP_MODEL: ${THICKET_CHEAP_MODEL:-}
@@ -80,7 +82,7 @@ services:
       THICKET_LOG_LEVEL: ${THICKET_LOG_LEVEL:-}
       TZ: ${TZ:-UTC}
       # Sprigs' computer (the sandbox service below). No sprig can use it until you
-      # ask Juni to give one access; commands ask for your approval. Set to "" to turn it off.
+      # ask Patch to give one access; commands ask for your approval. Set to "" to turn it off.
       THICKET_SANDBOX_URL: ${THICKET_SANDBOX_URL-http://sandbox:7070}
       THICKET_SANDBOX_TOKEN_FILE: /sandbox-auth/token
       # Sprigs' own email addresses (the mail service below, off unless you start it
@@ -93,6 +95,8 @@ services:
       # Sprigs' own web browsers (the browser service below, off unless you start it
       # with `docker compose --profile browser up -d`). See docs/browser.md.
       THICKET_BROWSER_TOKEN_FILE: /browser-auth/token
+      # The homelab plugin (the homelab service below): what the bot watches.
+      THICKET_HOMELAB_TOKEN_FILE: /homelab-auth/token
     # Lets the container reach a model server on this machine as host.docker.internal.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -102,6 +106,7 @@ services:
       - mail-auth:/mail-auth
       - voice-auth:/voice-auth
       - browser-auth:/browser-auth
+      - homelab-auth:/homelab-auth
     # The browser plugin has a network of its own (below); Thicket joins it to
     # reach the plugin. Nothing else is on it.
     networks: [default, browser]
@@ -141,6 +146,60 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+
+  # The bot's eyes and hands on your homelab: Docker hosts, Proxmox VE and TrueNAS.
+  # Keys set here stay in this container: Thicket and the model never see them.
+  # Reading is free; restarting a container or starting a VM always asks you first
+  # (HOMELAB_READ_ONLY=true removes those tools). See docs/homelab.md.
+  homelab:
+    image: ghcr.io/theshield2594/thicket-homelab:${THICKET_VERSION:-latest}
+    build:
+      context: plugins/homelab
+    container_name: thicket-homelab
+    restart: unless-stopped
+    environment:
+      # Docker hosts, comma-separated name=address. Use a docker-socket-proxy
+      # (like the commented `dockerproxy` service below) rather than the raw socket.
+      HOMELAB_DOCKER_HOSTS: ${HOMELAB_DOCKER_HOSTS:-}
+      # Proxmox VE: one node's address covers the whole cluster. The token is
+      # user@realm!tokenid=secret, with the PVEAuditor role (plus PVEVMUser to start/stop).
+      HOMELAB_PROXMOX_URL: ${HOMELAB_PROXMOX_URL:-}
+      HOMELAB_PROXMOX_TOKEN: ${HOMELAB_PROXMOX_TOKEN:-}
+      # Proxmox's certificate is usually self-signed: pin its SHA-256 fingerprint
+      # (Datacenter → node → Certificates), or set _INSECURE to true.
+      HOMELAB_PROXMOX_FINGERPRINT: ${HOMELAB_PROXMOX_FINGERPRINT:-}
+      HOMELAB_PROXMOX_INSECURE: ${HOMELAB_PROXMOX_INSECURE:-}
+      # TrueNAS SCALE 25.04 or later, with an API key (Settings → API Keys).
+      HOMELAB_TRUENAS_URL: ${HOMELAB_TRUENAS_URL:-}
+      HOMELAB_TRUENAS_API_KEY: ${HOMELAB_TRUENAS_API_KEY:-}
+      HOMELAB_TRUENAS_FINGERPRINT: ${HOMELAB_TRUENAS_FINGERPRINT:-}
+      HOMELAB_TRUENAS_INSECURE: ${HOMELAB_TRUENAS_INSECURE:-}
+      # Storage at or above this percent is reported (default 85).
+      HOMELAB_STORAGE_WARN_PERCENT: ${HOMELAB_STORAGE_WARN_PERCENT:-}
+      HOMELAB_READ_ONLY: ${HOMELAB_READ_ONLY:-}
+    volumes:
+      - homelab-auth:/plugin-auth:ro
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Optional: lets the homelab plugin see this machine's containers without handing
+  # it the Docker socket. Uncomment, then set HOMELAB_DOCKER_HOSTS to
+  # local=tcp://dockerproxy:2375 (add POST: 1 to let the bot restart containers,
+  # still only after you say yes). Run one on each Docker host you want watched,
+  # with its port published on your LAN, and list them all.
+  # dockerproxy:
+  #   image: ghcr.io/tecnativa/docker-socket-proxy:latest
+  #   container_name: thicket-dockerproxy
+  #   restart: unless-stopped
+  #   environment:
+  #     CONTAINERS: 1
+  #     INFO: 1
+  #     POST: 0
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
 
   # Optional: sprigs' own email addresses over JMAP, or IMAP and SMTP (TLS only).
   # Off unless started with `docker compose --profile mail up -d`; no sprig can use
@@ -232,6 +291,7 @@ volumes:
   voice-models:
   browser-auth:
   browser-profiles:
+  homelab-auth:
 
 # secrets:
 #   thicket_secret_key:

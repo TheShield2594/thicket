@@ -36,10 +36,10 @@ func TestDefaultJuniperIsValid(t *testing.T) {
 	if probs := c.Validate(); len(probs) > 0 {
 		t.Fatalf("juniper invalid: %v", probs)
 	}
-	if !c.Host || c.DisplayName() != "Juni" || !c.HasScope(ScopeCharacters) || c.DailyBudget() != 3 {
-		t.Fatalf("unexpected juniper: %+v", c)
+	if !c.Host || c.ID != "juniper" || c.DisplayName() != "Patch" || !c.HasScope(ScopeCharacters) || !c.HasScope("mcp:homelab/*") || c.DailyBudget() != 6 {
+		t.Fatalf("unexpected host: %+v", c)
 	}
-	if !strings.Contains(c.Body, "watering can") {
+	if !strings.Contains(c.Body, "headlamp") {
 		t.Fatal("body not parsed")
 	}
 }
@@ -125,8 +125,8 @@ func TestRegistryLoadSkipsBadFiles(t *testing.T) {
 	if len(r.Errors()) != 2 {
 		t.Fatalf("want 2 errors, got %v", r.Errors())
 	}
-	if c, ok := r.FindByName("juni"); !ok || c.ID != "juniper" {
-		t.Fatal("nickname lookup failed")
+	if c, ok := r.FindByName("patch"); !ok || c.ID != "juniper" {
+		t.Fatal("name lookup failed")
 	}
 	if r.Changed() {
 		t.Fatal("nothing changed since load")

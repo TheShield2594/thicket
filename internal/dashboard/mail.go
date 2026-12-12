@@ -312,7 +312,7 @@ type draftBtnArgs struct{ CSRF, Sprig, ID string }
 var mailListTmpl = template.Must(template.New("maillist").Funcs(mailFuncs).Funcs(template.FuncMap{
 	"btn": func(p *mailPage, id string) draftBtnArgs { return draftBtnArgs{p.CSRF, p.Box.ID, id} },
 }).Parse(draftButtons + mailHead + `
-{{if not .Box}}<section><p>None of the sprigs you can see has an email address yet. Ask Juni to set one up ("give Pip an email address").</p></section>
+{{if not .Box}}<section><p>None of the sprigs you can see has an email address yet. Ask Patch to set one up ("give Pip an email address").</p></section>
 {{else}}{{$p := .}}
 <section><h2>{{.Box.Name}} <span class="muted small">{{.Box.Address}}</span></h2>
 <nav><a href="/dashboard/mail?sprig={{.Box.ID}}"{{if eq .Folder "inbox"}} aria-current="page"{{end}}>Inbox</a><a href="/dashboard/mail?sprig={{.Box.ID}}&amp;folder=drafts"{{if eq .Folder "drafts"}} aria-current="page"{{end}}>Drafts</a></nav>

@@ -264,6 +264,23 @@ func (e *Engine) sandboxState() (connected, idle bool) {
 	return true, true
 }
 
+// homelabState reports whether a sprig is the homelab bot (it has the
+// homelab plugin's tools), and whether the plugin is connected now.
+func (e *Engine) homelabState(c *character.Character) (homelab, up bool) {
+	if c == nil || c.IsKid() {
+		return false, false
+	}
+	for _, sc := range c.Tools {
+		if sc == character.ScopeMCPPrefix+"homelab/*" || strings.HasPrefix(sc, character.ScopeMCPPrefix+"homelab/") {
+			homelab = true
+		}
+	}
+	if homelab && e.MCP != nil {
+		up = strings.HasPrefix(e.MCP.Status()["homelab"], "connected")
+	}
+	return homelab, up
+}
+
 func nameOr(name, fallback string) string {
 	if name == "" {
 		return fallback

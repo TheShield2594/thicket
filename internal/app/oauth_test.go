@@ -45,13 +45,13 @@ func TestOAuthIntegration(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "expired or was already used") {
 		t.Fatalf("forged callback: %d %s", rec.Code, rec.Body.String())
 	}
-	// The real one signs in, connects, and Juni picks it back up.
+	// The real one signs in, connects, and Patch picks it back up.
 	rec = httptest.NewRecorder()
 	a.oauthCallback(rec, httptest.NewRequest("GET", "/oauth/callback?state="+url.QueryEscape(q.Get("state"))+"&code=good-code", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "signed in to notes") {
 		t.Fatalf("callback: %d %s", rec.Code, rec.Body.String())
 	}
-	waitFor(t, "Juni's follow-up", func() bool {
+	waitFor(t, "Patch's follow-up", func() bool {
 		for _, m := range fc.peek() {
 			if strings.Contains(m.text, "Who should get the notes tools?") {
 				return true

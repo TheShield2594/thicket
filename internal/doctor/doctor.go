@@ -235,7 +235,7 @@ func (d *Doctor) model(ctx context.Context, st *settings.Settings, sec *secrets.
 	}
 	if p, ok := llm.ProviderFor(base); ok {
 		if key == "" {
-			c.Detail = p.Name + " is set, but no key is stored yet: DM Juni the key with the provider's name"
+			c.Detail = p.Name + " is set, but no key is stored yet: DM Patch the key with the provider's name"
 			return c
 		}
 		if _, err := d.get(ctx, base+"/models", auth); err != nil {
@@ -254,7 +254,7 @@ func (d *Doctor) model(ctx context.Context, st *settings.Settings, sec *secrets.
 		return c
 	}
 	if key == "" {
-		c.Detail = "OpenRouter is reachable, but no key is stored yet: DM Juni to add one"
+		c.Detail = "OpenRouter is reachable, but no key is stored yet: DM Patch to add one"
 		return c
 	}
 	if _, err := d.get(ctx, base+"/key", map[string]string{"Authorization": "Bearer " + key}); err != nil {

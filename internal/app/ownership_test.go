@@ -167,12 +167,12 @@ func TestEverySprigLevelSkipsPrivateSprigs(t *testing.T) {
 	if lv, _ := a.DB.ToolLevel(ctx, "wren", "remember", store.LevelFor{Private: true}); lv != "" {
 		t.Fatalf("Kim's private sprig's level = %q, want the default", lv)
 	}
-	// In practice: Juni asks; Kim's Wren just remembers.
+	// In practice: Patch asks; Kim's Wren just remembers.
 	if out := h.ownerSay("remember my dog is Biscuit"); !strings.Contains(texts(out), "I need your OK") {
-		t.Fatalf("Juni didn't ask: %+v", out)
+		t.Fatalf("Patch didn't ask: %+v", out)
 	}
 	if mems := mustMemories(t, a, h.owner.ID); len(mems) != 0 {
-		t.Fatalf("Juni remembered without asking: %+v", mems)
+		t.Fatalf("Patch remembered without asking: %+v", mems)
 	}
 	h.kimSays("wren, remember my dog is Biscuit")
 	if mems := mustMemories(t, a, h.kim.ID); len(mems) != 1 {

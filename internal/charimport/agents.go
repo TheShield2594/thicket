@@ -67,7 +67,7 @@ func loadOpenClaw(path string) (*Draft, error) {
 	}
 	if len(c.Personality.Traits) == 0 {
 		c.Personality.Traits = []string{"true to the soul described in the background"}
-		d.Notes = append(d.Notes, "no vibe in IDENTITY.md, so traits are a placeholder: tell Juni which 3-4 traits fit")
+		d.Notes = append(d.Notes, "no vibe in IDENTITY.md, so traits are a placeholder: tell Patch which 3-4 traits fit")
 	}
 	c.Voice.Style = defaultVoice(name, false)
 	if e := id["emoji"]; e != "" {
@@ -208,11 +208,11 @@ func loadHermes(path string) (*Draft, error) {
 	c.Personality.Traits = traitsFromText(soul)
 	if len(c.Personality.Traits) == 0 {
 		c.Personality.Traits = []string{"true to the persona in the background"}
-		d.Notes = append(d.Notes, "traits are a placeholder: tell Juni which 3-4 traits fit")
+		d.Notes = append(d.Notes, "traits are a placeholder: tell Patch which 3-4 traits fit")
 	}
 	c.Voice.Style = defaultVoice(name, false)
 	if soul == "" {
-		d.Notes = append(d.Notes, "there's no SOUL.md, so "+name+" starts with Hermes's default persona: describe who they should be to Juni")
+		d.Notes = append(d.Notes, "there's no SOUL.md, so "+name+" starts with Hermes's default persona: describe who they should be to Patch")
 	}
 	c.Body = d.buildBody("", []section{{"Persona", soul}})
 	d.Char = c
@@ -277,7 +277,7 @@ func loadText(path, from string) (*Draft, error) {
 	c.Personality.Traits = traitsFromText(text)
 	if len(c.Personality.Traits) == 0 {
 		c.Personality.Traits = []string{"true to the instructions in the background"}
-		d.Notes = append(d.Notes, "no trait list found, so traits are a placeholder: tell Juni which 3-4 traits fit")
+		d.Notes = append(d.Notes, "no trait list found, so traits are a placeholder: tell Patch which 3-4 traits fit")
 	}
 	c.Voice.Style = defaultVoice(name, false)
 	c.Body = d.buildBody("", []section{{"Original instructions", text}})
@@ -296,7 +296,7 @@ func (d *Draft) fromExport(e export, app string) *Draft {
 	c.Personality.Traits = traitList(e.fields["traits"])
 	if len(c.Personality.Traits) == 0 {
 		c.Personality.Traits = []string{"true to the character in the background"}
-		d.Notes = append(d.Notes, "the reply had no short trait list, so traits are a placeholder: tell Juni which 3-4 traits fit")
+		d.Notes = append(d.Notes, "the reply had no short trait list, so traits are a placeholder: tell Patch which 3-4 traits fit")
 	}
 	hasExamples := false
 	for _, s := range e.sections {

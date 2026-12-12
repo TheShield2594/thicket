@@ -40,7 +40,7 @@ it and give it to a sprig, and kid sprigs can't have it.
 
 1. Start it: `docker compose --profile browser up -d`. Thicket finds it at
    `http://browser:7073` (or `THICKET_BROWSER_URL`).
-2. Give it to a sprig: "Juni, give Pip the browser" (`grant_tools`
+2. Give it to a sprig: "Patch, give Pip the browser" (`grant_tools`
    `mcp:browser/*`). For a shared sprig its owner or an admin grants it;
    for a private sprig, its person.
 3. Allow sites: "allow shop.example and library.example in Pip's

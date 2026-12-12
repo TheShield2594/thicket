@@ -182,7 +182,7 @@ func TestCostlyActionRefusedOverCap(t *testing.T) {
 	if fm.calls != before {
 		t.Fatal("model called for a refused action")
 	}
-	if !strings.Contains(out, "I didn't start on that") || !strings.Contains(out, "more than Juni's monthly cap has left") {
+	if !strings.Contains(out, "I didn't start on that") || !strings.Contains(out, "more than Patch's monthly cap has left") {
 		t.Fatalf("want a refusal with the figures:\n%s", out)
 	}
 }
@@ -438,7 +438,7 @@ func TestSprigCapTrailWriteFailure(t *testing.T) {
 	}
 }
 
-// The same through Juni: a sprig approved with a cap whose hash can't be
+// The same through Patch: a sprig approved with a cap whose hash can't be
 // saved is taken away with its cap, and approving it again works.
 func TestNewSprigHashSaveFailure(t *testing.T) {
 	a, fc, _, ctx, _, _ := ready(t)

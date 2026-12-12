@@ -171,7 +171,7 @@ func TestInviteAccountAndSessions(t *testing.T) {
 	if code, _ := e.client(t).do("POST", "/api/invite", map[string]string{"token": token, "username": "robin2", "password": "robins password ok"}, true); code != 401 {
 		t.Fatalf("invite used twice: %d", code)
 	}
-	// Juni greets Robin in their chat as soon as they've joined.
+	// Patch greets Robin in their chat as soon as they've joined.
 	e.a.Engine.WaitTasks()
 	robinID := int64(me["user"].(map[string]any)["id"].(float64))
 	_, msgs := b1.do("GET", fmt.Sprintf("/api/chats/%d.juniper/messages", robinID), nil, false)

@@ -278,6 +278,7 @@ func (e *Engine) buildMessages(ctx context.Context, t *turn, event string) ([]ll
 	if t.char.Host && t.user.IsAdmin() {
 		in.sandbox, in.sandboxIdle = e.sandboxState()
 	}
+	in.homelab, in.homelabUp = e.homelabState(t.char)
 	sys := buildSystemPrompt(in)
 	msgs := []llm.Message{{Role: "system", Content: sys}}
 	t.mix = llm.PromptMix{}

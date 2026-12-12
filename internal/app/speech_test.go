@@ -254,13 +254,13 @@ func TestVoiceNoteGetsVoiceNoteBack(t *testing.T) {
 	if len(posts) != 2 || posts[0]["method"] != "sendMessage" || posts[1]["method"] != "sendVoice" {
 		t.Fatalf("want the text then a voice note: %v", posts)
 	}
-	if !strings.Contains(posts[0]["text"], "Juni") || posts[1]["chat_id"] != "42" || posts[1]["caption"] != "<b>Juni</b>" ||
+	if !strings.Contains(posts[0]["text"], "Patch") || posts[1]["chat_id"] != "42" || posts[1]["caption"] != "<b>Patch</b>" ||
 		posts[1]["voice"] != "OggS voice=alloy" {
 		t.Fatalf("host's reply: %v", posts)
 	}
 	reqs := speech.take()
 	if len(reqs) != 1 || reqs[0]["model"] != "kokoro" || reqs[0]["voice"] != "alloy" || reqs[0]["response_format"] != "opus" ||
-		reqs[0]["input"] != "Hi! I'm Juni. Lovely to meet you." {
+		reqs[0]["input"] != "Hi! I'm Patch. Lovely to meet you." {
 		t.Fatalf("speech request: %v", reqs)
 	}
 
@@ -319,13 +319,13 @@ func TestVoiceNoteGetsVoiceNoteBack(t *testing.T) {
 	fm.mu.Lock()
 	fm.say = long
 	fm.mu.Unlock()
-	a.Engine.HandleIncoming(ctx, tgText(42, "Juni, voice brief"))
-	a.Engine.HandleIncoming(ctx, tgText(42, "Juni, are you there?")) // Juni is the one talking now
+	a.Engine.HandleIncoming(ctx, tgText(42, "Patch, voice brief"))
+	a.Engine.HandleIncoming(ctx, tgText(42, "Patch, are you there?")) // Patch is the one talking now
 	bot.take()
 	bot.voiceNote(42, "Sam")
-	waitFor(t, "Juni's brief voice note", func() bool { return bot.count() >= 2 })
+	waitFor(t, "Patch's brief voice note", func() bool { return bot.count() >= 2 })
 	posts = bot.take()
-	if len(posts) != 2 || posts[0]["text"] != "<b>Juni</b>\n"+strings.TrimSpace(long) || posts[1]["method"] != "sendVoice" {
+	if len(posts) != 2 || posts[0]["text"] != "<b>Patch</b>\n"+strings.TrimSpace(long) || posts[1]["method"] != "sendVoice" {
 		t.Fatalf("brief: %v", posts)
 	}
 	reqs = speech.take()
@@ -389,7 +389,7 @@ Bramble likes games.
 	// Before any sprig has talked in the kid's chat, "voice off" is for
 	// the sprig that would answer: the kid's own, not the host.
 	a.Engine.HandleIncoming(ctx, tgText(77, "voice off"))
-	if posts := bot.take(); len(posts) != 1 || !strings.Contains(posts[0]["text"], "only write") || strings.Contains(posts[0]["text"], "Juni") {
+	if posts := bot.take(); len(posts) != 1 || !strings.Contains(posts[0]["text"], "only write") || strings.Contains(posts[0]["text"], "Patch") {
 		t.Fatalf("kid's voice off: %v", posts)
 	}
 	if mode, _ := a.DB.SpeechMode(ctx, kid.ID, "bramble"); mode != store.SpeechOff {

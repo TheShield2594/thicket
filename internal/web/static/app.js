@@ -329,7 +329,7 @@ async function showSignedOut(problem) {
     form, err,
     h('details.link-help', {}, h('summary', {}, 'No password? Use a one-time link'),
       h('div.steps', {},
-        h('div', {}, h('b', {}, '1'), h('span', {}, 'In a Discord or Telegram DM, ask Juni for a “web app link”.')),
+        h('div', {}, h('b', {}, '1'), h('span', {}, 'In a Discord or Telegram DM, ask Patch for a “web app link”.')),
         h('div', {}, h('b', {}, '2'), h('span', {}, 'Or on the server run ', h('code', {}, 'thicket web link'), '.')))));
   (opts.oidc ? null : user)?.focus();
 }
@@ -977,7 +977,7 @@ function greeting() {
   return part + (S.me.user.name ? ', ' + S.me.user.name.split(' ')[0] : '');
 }
 
-// hostSprig is the sprig that does setup in chat (Juni, unless renamed).
+// hostSprig is the sprig that does setup in chat (Patch, unless renamed).
 function hostSprig() {
   return [...S.sprigs.values()].find((s) => s.host);
 }
@@ -1036,7 +1036,7 @@ function renderHome() {
         s.traits.slice(0, 2).map((t) => h('span.tag.c', {}, t)),
         s.memories > 0 && h('span.tag', {}, `${s.memories} memories`)));
   });
-  const box = composer(chatOf(ROOM), { home: true, placeholder: `Ask anything. Start with a name to pick who answers, e.g. “${host?.name || 'Juni'}, …”` });
+  const box = composer(chatOf(ROOM), { home: true, placeholder: `Ask anything. Start with a name to pick who answers, e.g. “${host?.name || 'Patch'}, …”` });
   return h('section.home', {},
     h('div.home-scroll', {}, h('div.home-inner', {},
       h('div.hero', {}, h('div.hero-orb', { 'aria-hidden': 'true' }), h('h1', {}, greeting()), h('p', {}, 'Your sprigs remember you, follow up, and keep each other in the loop. Who would you like to talk to?')),
@@ -1530,7 +1530,7 @@ function openSettings(want) {
 }
 
 function connectorList() {
-  const hostName = hostSprig()?.name || 'Juni';
+  const hostName = hostSprig()?.name || 'Patch';
   const list = h('div.cal-list', {}, h('p.d-empty', {}, 'Loading…'));
   const load = async () => {
     try {

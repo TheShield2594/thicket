@@ -42,7 +42,7 @@ func TestAutoRoute(t *testing.T) {
 	}
 
 	// Off by default: the last sprig keeps the conversation, no extra call.
-	if got := who("what's on my calendar?"); got != "Juni" {
+	if got := who("what's on my calendar?"); got != "Patch" {
 		t.Fatalf("routing off: %s answered", got)
 	}
 	if routerCalls(fm) != 0 {
@@ -74,7 +74,7 @@ func TestAutoRoute(t *testing.T) {
 	fm.mu.Unlock()
 	// Naming a sprig skips the router.
 	before := routerCalls(fm)
-	if got := who("Juni, are you there?"); got != "Juni" {
+	if got := who("Patch, are you there?"); got != "Patch" {
 		t.Fatalf("named sprig: %s answered", got)
 	}
 	if routerCalls(fm) != before {

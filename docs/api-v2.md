@@ -95,7 +95,7 @@ change from their next reply.
 Each memory is `{"id", "group": "facts" \| "relationship", "kind",
 "content", "scope": "shared" \| "sprig", "sprig", "sprig_name", "person",
 "person_name" (when it isn't yours), "locked", "from" (who it came from,
-in words: "memory review", "Juni, in chat", "you", a name), "origin",
+in words: "memory review", "Patch, in chat", "you", a name), "origin",
 "due_at", "created_at", "updated_at", "undoable"}`. Someone else's memory
 is a 404, as if it didn't exist. Family memory isn't here: it changes
 through family sprigs. The web app uses the same endpoints under `/api/`.
@@ -105,7 +105,7 @@ through family sprigs. The web app uses the same endpoints under `/api/`.
 | | |
 |---|---|
 | `GET /api/v2/household` | members and their roles; sprigs and their tiers. Someone else's solo sprig is listed for admins only as `{"tier": "solo", "private": true, "belongs_to": 3}` |
-| `POST /api/v2/household/invites` | admins: `{"name": "Ana", "role": "admin" \| "member" \| "kid", "own_sprig": true}` returns an invite link (7 days). `own_sprig` (adults only): Juni helps them make a private sprig of their own when they arrive |
+| `POST /api/v2/household/invites` | admins: `{"name": "Ana", "role": "admin" \| "member" \| "kid", "own_sprig": true}` returns an invite link (7 days). `own_sprig` (adults only): Patch helps them make a private sprig of their own when they arrive |
 | `PATCH /api/v2/household/members/{id}` | admins: `{"role": "kid"}` |
 | `POST /api/v2/kid-sprigs` | admins: `{"id": "bramble", "name": "Bramble", "role": "A friendly companion for Max.", "kids": [7], "parents": [1, 2]}` |
 | `GET /api/v2/kid-sprigs/{id}/chats?before=ID` | parents: the whole chat, newest first: `{"id", "role": "user" (the kid) or "assistant", "sprig", "kid_id", "content", "at"}` |

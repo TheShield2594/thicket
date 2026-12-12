@@ -102,7 +102,7 @@ table{border-collapse:collapse;font-size:14px}td,th{padding:2px 8px 2px 0;text-a
 </style></head>
 <body><main>
 <h1>Thicket sprig gallery</h1>
-<p>Sprigs shared by other Thicket households. To use this gallery, set <code>THICKET_GALLERY_URL</code> to this site's <a href="index.json">index.json</a>, then run <code>thicket gallery list</code> or ask Juni. Everything here was written by strangers: Thicket checks each package's signature and every file, and shows you all of it before anything is installed.</p>
+<p>Sprigs shared by other Thicket households. To use this gallery, set <code>THICKET_GALLERY_URL</code> to this site's <a href="index.json">index.json</a>, then run <code>thicket gallery list</code> or ask Patch. Everything here was written by strangers: Thicket checks each package's signature and every file, and shows you all of it before anything is installed.</p>
 <p class="muted small">{{len .Index.Packages}} sprigs{{if .Index.UpdatedAt}}, updated {{.Index.UpdatedAt}}{{end}}.</p>
 {{$idx := .Index}}
 {{range .Index.Packages}}{{$a := author $idx .Author}}

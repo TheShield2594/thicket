@@ -49,7 +49,7 @@ checks it, picks the models and switches. Keys for providers you move
 away from are kept, so **Manage → Use** switches back without pasting
 again; **Remove key** forgets one.
 
-**In chat.** DM Juni the key. A key only one provider uses (like Groq's
+**In chat.** DM Patch the key. A key only one provider uses (like Groq's
 `gsk_…`) is recognised on its own; for the rest, send the provider's name
 with it:
 
@@ -59,7 +59,7 @@ nous sk-…
 deepseek sk-…
 ```
 
-Juni deletes the message if the chat app allows it, checks the key by
+Patch deletes the message if the chat app allows it, checks the key by
 listing the provider's models, picks a main model and a cheaper one for
 background work (memory review, personality checks), and tells you which.
 A key with no name and no telling shape is never tried on several
@@ -78,7 +78,7 @@ THICKET_MODEL_API_KEY: gsk_…
 THICKET_MODEL: openai/gpt-oss-120b   # optional: otherwise Thicket picks one
 ```
 
-`thicket init --from-env` checks and stores them; otherwise Juni picks the
+`thicket init --from-env` checks and stores them; otherwise Patch picks the
 models on the first DM.
 
 ## Spend caps
@@ -88,7 +88,7 @@ OpenRouter reports what each call cost. Other providers don't, so:
 - On a **subscription** (OpenCode Go, Nous Portal's plan, the GLM Coding
   Plan, Chutes, Synthetic) each call counts as $0. The plan's own limits
   apply instead.
-- On a **pay-as-you-go** provider, tell Juni its prices for your model and
+- On a **pay-as-you-go** provider, tell Patch its prices for your model and
   the caps count it: "set model_usd_per_mtok_in to 0.15 and
   model_usd_per_mtok_out to 0.6" (dollars per million prompt and reply
   tokens). Until you do, its calls count as $0, so the caps don't protect

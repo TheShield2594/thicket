@@ -4,7 +4,36 @@ All notable changes are listed here. Thicket uses small releases and
 versioned database migrations; upgrades never require manual steps unless
 stated.
 
-## Unreleased: kill switch, sandboxing, sprig owners, "remember this" and presence (schema v36)
+## Unreleased: the homelab bot, kill switch, sandboxing, sprig owners, "remember this" and presence (schema v36)
+
+- **Thicket is now a single homelab bot.** The host is Patch, a homelab
+  tinkerer who watches your lab, digs into problems as they start, helps
+  you fix them and suggests improvements, one at a time. Patch remembers
+  your setup and every incident with its fix. Patch's first conversation
+  is about your lab: what you run, a first look with the homelab tools,
+  and an offer to set up an issue watch (a trigger on `homelab_issues`
+  every 10 minutes) and a weekly review. Patch doesn't offer other
+  sprigs, starter sprigs or the gallery. They still work if you ask
+  for them. See [The homelab bot](docs/homelab.md).
+- **The homelab plugin** (`thicket-homelab`, in the default stack): an
+  MCP server for Docker hosts (through a docker-socket-proxy or a
+  socket), Proxmox VE (API token, with certificate pinning for
+  self-signed certificates) and TrueNAS SCALE 25.04 and later (JSON-RPC
+  over WebSocket, since TrueNAS removed its REST API). Read-only tools
+  for overviews, containers, logs, inspect output (never environment
+  variables), guests, storage, failed tasks, pools and alerts.
+  `homelab_issues` lists what's wrong right now with stable ids, so a
+  trigger fires once per problem. Starting, stopping and restarting
+  containers and guests always asks first; `HOMELAB_READ_ONLY=true`
+  removes those tools. The plugin's keys never leave its container. The
+  host's bundled character file grants it `mcp:homelab/*`.
+- Upgrading: an unedited `juniper.md` (Juni as shipped) becomes Patch,
+  with the same id (`juniper`), so memories, routines and chats carry
+  over. The bundled avatar and voice tests are replaced too, if
+  unedited. An edited `juniper.md` is kept, and the owner gets a notice
+  at most once a month explaining how to switch. Messages and docs that
+  named Juni now name Patch. The host may send 6 unprompted messages a
+  day instead of 3, so alerts aren't held back.
 
 - Settings is a dialog with sections down the side: AI, Spending,
   Behaviour, Web and documents, Voice and Connectors for the owner and

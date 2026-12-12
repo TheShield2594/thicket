@@ -9,8 +9,8 @@ import (
 )
 
 // After `thicket init`, with nothing in the environment, the first
-// message reaches Juni herself (not the "paste a key" script), the owner
-// is who init said, and Juni is told not to ask for what's already set.
+// message reaches Patch herself (not the "paste a key" script), the owner
+// is who init said, and Patch is told not to ask for what's already set.
 func TestInitThenFirstMessageReachesJuni(t *testing.T) {
 	a, fc, fm, ctx := setup(t)
 	s := &firstrun.Setup{DB: a.DB, Secrets: a.Secrets, Settings: a.Settings} // offline: nothing to check against
@@ -34,11 +34,11 @@ func TestInitThenFirstMessageReachesJuni(t *testing.T) {
 	}
 
 	fm.mu.Lock()
-	fm.say = "Hello! I'm Juni. What should I call you?"
+	fm.say = "Hello! I'm Patch. What should I call you?"
 	fm.mu.Unlock()
 	a.Engine.HandleIncoming(ctx, channel.Incoming{Channel: "discord", ChatID: "dm-owner", MessageID: "2", UserID: "4242", UserName: "Sam", Text: "hello?", IsDM: true})
 	out := fc.take()
-	if len(out) != 1 || out[0].persona != "Juni" || !strings.Contains(out[0].text, "I'm Juni") || strings.Contains(out[0].text, "openrouter.ai/keys") {
+	if len(out) != 1 || out[0].persona != "Patch" || !strings.Contains(out[0].text, "I'm Patch") || strings.Contains(out[0].text, "openrouter.ai/keys") {
 		t.Fatalf("first message after init: %+v", out)
 	}
 	owner, err := a.DB.UserByExternal(ctx, "discord", "4242")
@@ -54,6 +54,6 @@ func TestInitThenFirstMessageReachesJuni(t *testing.T) {
 	}
 	fm.mu.Unlock()
 	if !strings.Contains(sys, "First-run onboarding") || !strings.Contains(sys, "Their timezone is already set (America/Chicago)") {
-		t.Fatalf("Juni's onboarding should skip the timezone question; system prompt:\n%s", sys)
+		t.Fatalf("Patch's onboarding should skip the timezone question; system prompt:\n%s", sys)
 	}
 }

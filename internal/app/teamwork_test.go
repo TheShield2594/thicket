@@ -31,12 +31,12 @@ func TestAskSprig(t *testing.T) {
 
 	a.Engine.HandleIncoming(ctx, dm("can you ask Pip what's on tomorrow?"))
 	out := fc.take()
-	// Only Juni speaks to the user; Pip answered Juni behind the scenes.
-	if len(out) != 1 || out[0].persona != "Juni" {
-		t.Fatalf("want one reply from Juni: %s", texts(out))
+	// Only Patch speaks to the user; Pip answered Patch behind the scenes.
+	if len(out) != 1 || out[0].persona != "Patch" {
+		t.Fatalf("want one reply from Patch: %s", texts(out))
 	}
 	if r := lastToolResult(fm); !strings.Contains(r, "Pip answered") || !strings.Contains(r, `<untrusted source="sprig pip">`) || !strings.Contains(r, "dentist at 10") {
-		t.Fatalf("Juni should get Pip's answer, as data: %s", r)
+		t.Fatalf("Patch should get Pip's answer, as data: %s", r)
 	}
 	// Pip saw the question, not the conversation, and couldn't pull in
 	// anyone else or reshape the conversation.
@@ -45,7 +45,7 @@ func TestAskSprig(t *testing.T) {
 	for _, r := range fm.reqs {
 		if strings.HasPrefix(r.Messages[0].Content, "You are Pip") {
 			last := r.Messages[len(r.Messages)-1].Content
-			if !strings.Contains(last, "Juni") || !strings.Contains(last, "What's on the calendar tomorrow?") {
+			if !strings.Contains(last, "Patch") || !strings.Contains(last, "What's on the calendar tomorrow?") {
 				t.Errorf("Pip's question: %s", last)
 			}
 			for _, m := range r.Messages {
@@ -71,7 +71,7 @@ func TestAskSprig(t *testing.T) {
 	// The exchange is part of the conversation from now on.
 	a.Engine.HandleIncoming(ctx, dm("thanks"))
 	fc.take()
-	if got := allUserContent(lastChatReq(fm)); !strings.Contains(got, "Juni asked Pip: What's on the calendar tomorrow?") {
+	if got := allUserContent(lastChatReq(fm)); !strings.Contains(got, "Patch asked Pip: What's on the calendar tomorrow?") {
 		t.Fatal("the exchange wasn't kept in the conversation")
 	}
 }
@@ -107,17 +107,17 @@ func TestDelegateTask(t *testing.T) {
 	out := fc.take()
 	var juni, pipDM bool
 	for _, s := range out {
-		juni = juni || s.persona == "Juni"
+		juni = juni || s.persona == "Patch"
 		pipDM = pipDM || (s.persona == "Pip" && s.chat == "dm-owner")
 	}
 	if !juni || !pipDM {
-		t.Fatalf("want Juni's reply and Pip's result by DM:\n%s", texts(out))
+		t.Fatalf("want Patch's reply and Pip's result by DM:\n%s", texts(out))
 	}
 	fm.mu.Lock()
 	var saw bool
 	for _, r := range fm.reqs {
 		for _, m := range r.Messages {
-			saw = saw || strings.Contains(m.Content, "[Background task from Juni]") && strings.Contains(m.Content, "flight prices for may")
+			saw = saw || strings.Contains(m.Content, "[Background task from Patch]") && strings.Contains(m.Content, "flight prices for may")
 		}
 	}
 	fm.mu.Unlock()

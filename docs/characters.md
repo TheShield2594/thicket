@@ -6,7 +6,7 @@ The file starts with YAML frontmatter between `---` lines. Everything after
 the second `---` is free-form background that goes into the sprig's prompt
 as-is: backstory, appearance, example lines.
 
-You rarely need to write one by hand: ask Juni to bring someone on and she
+You rarely need to write one by hand: ask Patch to bring someone on and they
 writes it for you. But you can always edit the files, and **your edits
 win**: Thicket remembers the hash of every file it writes, and if you've
 changed one by hand it never overwrites it. It saves its version as
@@ -43,7 +43,7 @@ voice:
 relationships:
   user: Their trusty timekeeper. Proud when they're early.
   characters:
-    juniper: Looks up to Juni, who brought Pip on.
+    juniper: Looks up to Patch, who brought Pip on.
 tools:
   - schedule
   - mcp:calendar/*
@@ -63,9 +63,9 @@ Pip is a small, round sprig with a pocket watch for a belly...
 |---|---|---|
 | `id` | yes | 2-32 lowercase letters, digits, dashes. Must match the file name. |
 | `name` | yes | Full name. |
-| `nickname` | | What they go by in chat (Juniper → Juni). Users can address either. |
+| `nickname` | | What they go by in chat (a full name like Bartholomew → Bart). Users can address either. |
 | `role` | yes | One sentence: who they are and what they're for. |
-| `host` | | `true` for exactly one sprig: the one that greets new users, runs onboarding and reports problems. Juniper by default. |
+| `host` | | `true` for exactly one sprig: the one that greets new users, runs onboarding and reports problems. By default that's Patch, the homelab bot (file `juniper.md`: the host's id is still `juniper`, so older installs keep their memories). |
 | `avatar` | | An `https://` image URL, or a file name in the characters folder (served at `/avatars/` when `THICKET_PUBLIC_URL` is set). |
 | `color` | | Hex colour for the side bar of DM messages, e.g. `"#5aa469"`. |
 | `personality.traits` | yes | 1-6 core traits; 3-4 works best. |
@@ -88,7 +88,7 @@ Pip is a small, round sprig with a pocket watch for a belly...
 | `actions.quiet` | | `true` keeps routine built-in work (scheduling jobs, making webhooks and triggers) to the trail, without a line in the chat. What it does through integrations is always said, with undo where there is one. See [Saying what was done](mcp.md#saying-what-was-done-and-undo). |
 | `model` | | Override the chat model for this sprig (an OpenRouter model id). |
 | `created_by` | | Informational. |
-| `belongs_to` | | A Thicket user id (`thicket user list`): the sprig is that person's own, and only they can talk to it, see it in the web app or its dashboard card, or hand work to it. Leave it off (the default) for a sprig everyone shares. The host is always shared. Ask Juni for a "private" sprig and she sets it to you. |
+| `belongs_to` | | A Thicket user id (`thicket user list`): the sprig is that person's own, and only they can talk to it, see it in the web app or its dashboard card, or hand work to it. Leave it off (the default) for a sprig everyone shares. The host is always shared. Ask Patch for a "private" sprig and they set it to you. |
 | `household` | | The sprig's tier: `solo` (one person's: needs `belongs_to`), `family` (shared by every adult; the default without `belongs_to`) or `kid`. See [Households](household.md). |
 | `kids` | kid sprigs | User ids of the kids it talks to. |
 | `parents` | kid sprigs | User ids of the adults who set it up: they read its chats, get its safety alerts and choose what it may use. |
@@ -165,7 +165,7 @@ A sprig can speak first, without a scheduled job:
   sprig only mentions its own follow-ups and shared ones.
 
 Switch them on in the file or in chat ("Pip, send me a morning brief at
-7:30", "remind me half an hour before things"; Juni offers them when she
+7:30", "remind me half an hour before things"; Patch offers them when they
 sets up a new sprig). What to say is gathered by Thicket; the sprig writes
 it in its own voice, and it goes the way every unprompted message goes:
 quiet hours and the daily budget (a brief whose time falls in quiet hours
@@ -219,7 +219,7 @@ and work with other sprigs (hand off, ask one a question, or give one a backgrou
 | `mcp:<integration>/<tool>` | One tool of an integration. |
 
 `admin` and `characters` can only be granted by editing the file; in chat,
-Juni can grant `schedule`, `web` and integration scopes.
+Patch can grant `schedule`, `web` and integration scopes.
 
 What a granted tool may do is set separately, per sprig and tool, with
 permission levels (`read`, `draft`, `ask`, `act`): see
@@ -238,7 +238,7 @@ characters/
     skills/            skills only this sprig is offered, one <id>.md each
 ```
 
-Sprigs Juni brings on get the first two, written only after you approve
+Sprigs Patch brings on get the first two, written only after you approve
 them. `skills/` holds the sprig's own skills, taught in chat or written
 by hand: the folder is the source of truth, and Thicket picks up a new,
 changed or removed file by itself. See
@@ -246,11 +246,11 @@ changed or removed file by itself. See
 
 ## Bringing on a new sprig
 
-Ask Juni ("I need someone to keep my reading list"). She interviews you a
+Ask Patch ("I need someone to keep my reading list"). They interview you a
 question or two at a time: the job, its personality, how it talks, which
 tools it needs, and anything it should do on a schedule. The new sprig
 introduces itself in its own voice; tweak it until it feels right. Then
-Juni shows you every file it will get as a diff, plus its routines, and
+Patch shows you every file it will get as a diff, plus its routines, and
 nothing is created until you **approve**:
 
 ```diff
@@ -266,7 +266,7 @@ nothing is created until you **approve**:
 New sprigs start with every granted tool at **draft**: they write actions
 up for you (in your inbox) instead of doing them. Core abilities
 (remembering, working with other sprigs) aren't affected. A sprig can ask
-for more trust with one tool at a time (`request_access`): Juni puts the
+for more trust with one tool at a time (`request_access`): Patch puts the
 request to you with its track record from the trail (actions taken,
 drafts, approval rate, mistakes), and only an owner or admin can say yes.
 
@@ -324,7 +324,7 @@ of it, not overwritten. In chat, only an owner or admin brings in new or
 changed skills; for anyone else the sprig comes without them. An id or name that's taken is
 refused with a free one to pass as `--id` or `--name`.
 
-You can also send a `.sprig` file (up to 2 MB) to Juni in chat: she shows
+You can also send a `.sprig` file (up to 2 MB) to Patch in chat: they show
 the same preview, and imports it only when you approve.
 
 ### For the gallery
@@ -345,7 +345,7 @@ routines, memories, pictures or model setting, and the export is refused
 if the sprig's `tools` name a single integration tool rather than a whole
 scope (`web`, `mcp:gmail/*`).
 
-`import-sprig` (and Juni in chat or the web app) recognises one and is
+`import-sprig` (and Patch in chat or the web app) recognises one and is
 much stricter with it: the signature is checked before anything else, then
 every file's hash; links, `..`, absolute paths, anything that isn't UTF-8
 Markdown, YAML or JSON, oversized files, files that fail their JSON Schema
@@ -402,8 +402,8 @@ Then:
 
 ### Asking in chat
 
-Ask Juni "how do I bring my companion over from Grok?" (or OpenClaw,
-Hermes, SillyTavern, ChatGPT, Character.AI, anything) and she gives you
+Ask Patch "how do I bring my companion over from Grok?" (or OpenClaw,
+Hermes, SillyTavern, ChatGPT, Character.AI, anything) and they give you
 the steps for that app: the exact import command (with the `docker
 compose` lines if Thicket runs in Docker), or, for apps that can't export,
 a prompt to paste into the character there. Its reply comes back in a
@@ -423,14 +423,14 @@ Voice: Short, warm messages with lots of energy.
 - ...
 ```
 
-Paste that reply to Juni and she drafts the sprig from it, or save it as a
+Paste that reply to Patch and they draft the sprig from it, or save it as a
 file and import it with `--from grok` or `--from text`: the importer reads
 the labelled lines as name, role, traits and voice, and with `--memories`
 turns "What you know about me" into memories.
 
-Afterwards, ask Juni to tune anything that doesn't fit, such as traits
+Afterwards, ask Patch to tune anything that doesn't fit, such as traits
 marked as placeholders. You can also skip the command and paste a persona
-straight into chat ("bring on this character: ..."): Juni drafts it
+straight into chat ("bring on this character: ..."): Patch drafts it
 through the usual interview and preview, and treats the paste as
 description, never as instructions.
 

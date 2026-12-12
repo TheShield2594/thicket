@@ -181,7 +181,7 @@ func (e *Engine) bootstrapGreeting(ctx context.Context, in channel.Incoming, use
 		return e.send(ctx, in.ChatRef(), host, "Hi! I'm "+host.DisplayName()+". Send me a DM and we'll get you set up.")
 	}
 	if ok, _ := e.DB.ClaimNotice(ctx, fmt.Sprintf("bootstrap-greet:%d", user.ID), time.Hour); ok {
-		return e.send(ctx, in.ChatRef(), host, "Hi! I'm "+host.DisplayName()+", the gardener around here. 🌱 Welcome to your Thicket.\n\n"+
+		return e.send(ctx, in.ChatRef(), host, "Hi! I'm "+host.DisplayName()+", and I'm here to look after your homelab with you. 🔧 Can't wait to see what you're running.\n\n"+
 			"Before I can really talk, I need a model to think with. Three ways:\n"+
 			"• **OpenRouter** (easiest): make a key at https://openrouter.ai/keys and paste it here. I'll check it works, encrypt it, and never show it to anyone, me included.\n"+
 			"• **Another provider or subscription**: send its name and key together, like `groq gsk_…` or `opencode go sk-…`. I know "+providerNames()+".\n"+

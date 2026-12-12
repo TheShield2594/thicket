@@ -211,13 +211,13 @@ func initAsk(ctx context.Context, s *setup.Setup, cfg *config.Config, in io.Read
 	if f, ok := in.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		a.tty = f
 	}
-	fmt.Fprintf(out, "Setting up Thicket in %s.\nPress Enter to keep what's there or skip a question; everything can be changed later (run this again, or ask Juni). Keys and tokens are stored encrypted and never shown.\n", cfg.DataDir)
+	fmt.Fprintf(out, "Setting up Thicket in %s.\nPress Enter to keep what's there or skip a question; everything can be changed later (run this again, or ask Patch). Keys and tokens are stored encrypted and never shown.\n", cfg.DataDir)
 	if !s.Verify {
 		fmt.Fprintln(out, "Keys and tokens will be stored without being checked (--no-verify).")
 	}
 
 	// 1. Where models run.
-	now := "not set yet (Juni will ask for it in chat)"
+	now := "not set yet (Patch will ask for it in chat)"
 	switch {
 	case st.Provider != "":
 		now = st.Provider + ", using " + st.Model
@@ -282,7 +282,7 @@ func initAsk(ctx context.Context, s *setup.Setup, cfg *config.Config, in io.Read
 			}
 			msg, err := s.Provider(ctx, p.ID, key, model)
 			if err == nil && !p.Subscription {
-				msg += "; to count its cost in the spend caps, ask Juni to set model_usd_per_mtok_in and _out"
+				msg += "; to count its cost in the spend caps, ask Patch to set model_usd_per_mtok_in and _out"
 			}
 			return msg, err
 		})
@@ -299,7 +299,7 @@ func initAsk(ctx context.Context, s *setup.Setup, cfg *config.Config, in io.Read
 	// 4. Timezone.
 	tzNow := st.Timezone
 	if tzNow == "" {
-		tzNow = "not set (Juni will ask each person where they are)"
+		tzNow = "not set (Patch will ask each person where they are)"
 	}
 	fmt.Fprintf(out, "\n4. Timezone, for routines and quiet hours. Now: %s.\n", tzNow)
 	a.until(func() string { return a.line("   Timezone (like Europe/London or America/Chicago): ") },
@@ -334,13 +334,13 @@ func initFinish(ctx context.Context, s *setup.Setup, cfg *config.Config, out io.
 	case st.Provider != "" && st.ModelAPIKey:
 		fmt.Fprintf(out, "  model      %s (%s)\n", st.Provider, st.Model)
 	case st.Provider != "":
-		fmt.Fprintf(out, "  model      %s, but no key yet: send it to Juni with the provider's name\n", st.Provider)
+		fmt.Fprintf(out, "  model      %s, but no key yet: send it to Patch with the provider's name\n", st.Provider)
 	case st.Local:
 		fmt.Fprintf(out, "  model      your own server at %s, using %s\n", st.ModelURL, st.Model)
 	case st.OpenRouterKey:
 		fmt.Fprintf(out, "  model      OpenRouter (%s)\n", st.Model)
 	default:
-		fmt.Fprintln(out, "  model      not set: Juni will ask for an OpenRouter key or a local server in your first chat")
+		fmt.Fprintln(out, "  model      not set: Patch will ask for an OpenRouter key or a local server in your first chat")
 	}
 	fmt.Fprintf(out, "  discord    %s\n  telegram   %s\n", stored(st.DiscordToken), stored(st.TelegramToken))
 	if st.Timezone != "" {
@@ -363,7 +363,7 @@ func initFinish(ctx context.Context, s *setup.Setup, cfg *config.Config, out io.
 		fmt.Fprintln(out, "(Set THICKET_PUBLIC_URL if you reach Thicket through another address.)")
 	}
 	if st.DiscordToken || st.TelegramToken {
-		fmt.Fprintln(out, "Or DM the bot: Juni says hello.")
+		fmt.Fprintln(out, "Or DM the bot: Patch says hello.")
 	}
 	fmt.Fprintln(out, "Check everything any time with: thicket doctor")
 	return nil

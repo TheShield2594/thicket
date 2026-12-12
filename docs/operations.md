@@ -79,11 +79,11 @@ text kept for follow-ups (document_chars).
 ```
 
 The dashboard's Costs section shows the same for the month, and so does
-asking Juni "what have we spent?". These are estimates: Thicket measures
+asking Patch "what have we spent?". These are estimates: Thicket measures
 each prompt's make-up in characters, and the provider reports one cost
 per call, which is split between prompt and reply assuming an output
 token costs 4 times an input token. Calls from before this was measured
-aren't counted. If history is most of it, ask Juni to lower
+aren't counted. If history is most of it, ask Patch to lower
 `history_tokens` (say, to 6000); if documents are, lower `document_chars`
 or set it to 0 to keep none. The 80% budget warning names whichever
 setting is worth lowering.
@@ -106,8 +106,8 @@ on their next scheduled time.
 
 Each sprig can have caps of its own, on top of the household's:
 `budget.character.<id>.daily_usd` and `budget.character.<id>.monthly_usd`
-(ask Juni: "set Pip's monthly cap to $3", or use the `set_sprig_cap` tool).
-Juni asks what a new sprig may spend a month while setting it up, and the
+(ask Patch: "set Pip's monthly cap to $3", or use the `set_sprig_cap` tool).
+Patch asks what a new sprig may spend a month while setting it up, and the
 approval shows the figure. They're listed under **Costs → Sprigs' own caps**
 on the dashboard and in `thicket costs`.
 
@@ -145,7 +145,7 @@ A job failing every hour is one item with a count, not a pile. The chat
 report of a failure is still sent at most every 6 hours; the inbox gets
 every one. Pending approvals are listed alongside.
 
-- In chat: ask Juni "what needs me?" (`needs_you`), and to resolve an item.
+- In chat: ask Patch "what needs me?" (`needs_you`), and to resolve an item.
 - From the shell: `thicket inbox`, `thicket inbox resolve 12`.
 
 ### Restarts
@@ -202,7 +202,7 @@ trail.
 
 The same switch is on the dashboard (**Pause everything** for the owner;
 **Pause** on each sprig for its owner), in the [API](api.md) and in
-chat ("Juni, pause Pip"). Only the owner pauses or resumes everything;
+chat ("Patch, pause Pip"). Only the owner pauses or resumes everything;
 a sprig's owner pauses that sprig (the person a private sprig belongs
 to, or the owner or an admin for a shared one). While everything is
 paused nobody answers in chat, so resume from the dashboard, the API or
@@ -222,7 +222,7 @@ Set one sprig's or one integration's own limit with
 `limits.sprig.<id>.tool_calls_per_minute`,
 `limits.sprig.<id>.actions_per_hour` or
 `limits.integration.<name>.calls_per_minute`; `0` turns a limit off.
-Change them with `thicket settings set`, or ask Juni. A call over a limit
+Change them with `thicket settings set`, or ask Patch. A call over a limit
 isn't run: the sprig is told to stop and explain, and its owner gets one
 "needs you" item per limit (repeats bump the count). The counts are kept
 in memory, so a restart starts them afresh.
@@ -236,7 +236,7 @@ The never-say list is also checked in code. Run it after changing models
 or editing a character.
 
 ```
-Voice check for Juni: 5 test(s), model anthropic/claude-sonnet-5.5, judge anthropic/claude-haiku-5.5
+Voice check for Patch: 5 test(s), model anthropic/claude-sonnet-5.5, judge anthropic/claude-haiku-5.5
 
 ok     01-greeting
 DRIFT  02-something-broke: tone. Upbeat where the reference owns the problem plainly.
@@ -269,7 +269,7 @@ reference: |-
 notes: A plain hello. Short, warm, a question back. At most one garden word.
 ```
 
-Juni ships with five. For your own sprigs, write prompts only and run
+Patch ships with five. For your own sprigs, write prompts only and run
 `thicket voice-check pip --record` once when you're happy with how Pip
 sounds: replies are saved as the references for tests that have none.
 Voice tests are included in `thicket backup` and restored with it.
@@ -318,7 +318,7 @@ Chat tokens set this way take effect at the next restart.
 ### Connecting Discord or Telegram from chat
 
 An admin can connect a chat app without touching the environment: in a
-private chat with Juni (the web app counts), say "connect Discord" or
+private chat with Patch (the web app counts), say "connect Discord" or
 just send the bot token. Thicket checks the token, connects while it
 runs, stores the token as `discord_token` (or `telegram_token`) and
 answers with the link that adds the bot to a server, or opens a chat
@@ -326,10 +326,10 @@ with it on Telegram. The token never reaches the model or the message
 history. If the connection fails (a wrong token, or Discord's Message
 Content intent is off), the reason is passed on, nothing is stored, and a
 connection that was working is put back. Sending another token later
-swaps the bot. Juni offers this during onboarding too.
+swaps the bot. Patch offers this during onboarding too.
 
 The owner's account on the new app is a stranger to Thicket until it is
-linked: ask Juni to "link my Discord" for a one-time code to send the
+linked: ask Patch to "link my Discord" for a one-time code to send the
 bot. Other people are let in with their user id, as before.
 
 `rotate-key` writes the new key first, re-encrypts every secret in one
@@ -348,7 +348,7 @@ strings, and a test plants each known secret and checks every sink.
 ## `thicket init`
 
 First-run setup at a terminal, as an alternative to environment variables
-and to Juni asking in chat: `docker compose run --rm thicket init` (or
+and to Patch asking in chat: `docker compose run --rm thicket init` (or
 `thicket init` outside Docker). It asks, in order, for the model (an
 OpenRouter key, or your own server's address and which of its models to
 use), the Discord and Telegram bot tokens, the household's timezone, the
@@ -371,8 +371,8 @@ never shown again; the rest are ordinary settings
   and changes what you type.
 
 It ends with how to start Thicket and a one-time sign-in link for the web
-app. Juni's onboarding doesn't ask again for what's already set: with a
-key stored she greets you straight away, and with a timezone set she asks
+app. Patch's onboarding doesn't ask again for what's already set: with a
+key stored Patch greets you straight away, and with a timezone set they ask
 only your name. Naming the owner here also means nobody else can claim a
 fresh install by messaging the bot first.
 

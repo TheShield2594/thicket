@@ -1,8 +1,8 @@
 {
   "body": "round",
-  "color": "#5aa469",
-  "hat": "curl",
-  "hat_color": "#3f7d4e",
-  "accessory": "watering-can",
-  "expression": "happy"
+  "color": "#2f9e8f",
+  "hat": "none",
+  "hat_color": "#1f6f64",
+  "accessory": "lantern",
+  "expression": "curious"
 }

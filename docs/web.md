@@ -6,16 +6,16 @@ tell me what it says about…".
 
 ## Which sprigs
 
-Web access is granted per sprig. Juni has it in new installs. To give it
-to another sprig, ask Juni: "let Pip search the web" (she adds `web` to
+Web access is granted per sprig. Patch has it in new installs. To give it
+to another sprig, ask Patch: "let Pip search the web" (they add `web` to
 its tools), or add `web` under `tools:` in its character file. On an
-install from before web search existed, ask Juni to grant it to herself
+install from before web search existed, ask Patch to grant it to themselves
 too.
 
 It's opt-in because a sprig that can read any address could also be
 talked into sending something to one. Everything a sprig reads from the
 web is treated as data, never as instructions. If you'd like to approve
-every page fetch, ask Juni to set the approval policy for `fetch_page`
+every page fetch, ask Patch to set the approval policy for `fetch_page`
 to always.
 
 ## How it searches
@@ -27,7 +27,7 @@ to always.
 | `searxng` | Your own [SearXNG](https://docs.searxng.org) at `search_url`: free, private, and works with local models. Sprigs get the result list. |
 | `off` | No searching. |
 
-Change these by asking Juni, or set `THICKET_SEARCH_URL` in the
+Change these by asking Patch, or set `THICKET_SEARCH_URL` in the
 environment for SearXNG. SearXNG must have JSON output enabled: in its
 `settings.yml`, add `json` under `search.formats`.
 

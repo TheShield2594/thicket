@@ -7,7 +7,9 @@ import (
 	"testing"
 )
 
-func TestJuniSuggestsAGallerySprig(t *testing.T) {
+// The homelab bot is a single bot: it doesn't advertise the gallery, but
+// a gallery sprig the person asks for still goes through the preview.
+func TestGallerySprigOnRequest(t *testing.T) {
 	a, fc, fm, ctx := setup(t)
 	onboard(t, a, fc, ctx)
 	withGallery(t, a)
@@ -21,8 +23,8 @@ func TestJuniSuggestsAGallerySprig(t *testing.T) {
 	fm.mu.Lock()
 	sys := systemPromptOf(fm.reqs[len(fm.reqs)-1])
 	fm.mu.Unlock()
-	if !strings.Contains(sys, "## The sprig gallery") {
-		t.Fatal("Juni's prompt doesn't mention the gallery")
+	if strings.Contains(sys, "## The sprig gallery") || !strings.Contains(sys, "## One bot") {
+		t.Fatal("the homelab bot shouldn't advertise the gallery")
 	}
 
 	a.Engine.HandleIncoming(ctx, dm(`the plant one please. call tool gallery_preview {"name":"fern"}`))

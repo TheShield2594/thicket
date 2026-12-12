@@ -241,7 +241,7 @@ func TestKidTimeLimits(t *testing.T) {
 		t.Fatal("a kid sprig was offered kid_limits")
 	}
 
-	// The parent, in chat with Juni.
+	// The parent, in chat with Patch.
 	h.ownerSay("limit bramble to 3 messages a day")
 	c, _ := a.Chars.Get("bramble")
 	if c.Limits.DailyMessages != 3 || c.Limits.SchoolNights != "20:00" {

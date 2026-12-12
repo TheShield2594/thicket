@@ -4,11 +4,11 @@ A guide to making a sprig that feels like someone, does its job, and
 stays itself after a model change. The field-by-field reference is
 [Character files](characters.md); this page is about using them well.
 
-The easy way is to ask Juni ("I need someone to keep my reading list"):
-she interviews you, writes the file, previews the sprig in its own voice
-and shows you every file before anything is created. Everything below
-works the same whether Juni writes the file or you do, and you can
-always edit what she wrote: your edits win.
+The easy way is to ask Patch ("I need someone to keep my reading list"):
+they interview you, write the file, preview the sprig in its own voice
+and show you every file before anything is created. Everything below
+works the same whether Patch writes the file or you do, and you can
+always edit what they wrote: your edits win.
 
 ## Start from the job
 
@@ -48,7 +48,7 @@ voice:
 relationships:
   user: Their reading companion. Quietly proud of their streaks.
   characters:
-    juniper: Juni brought Wren on; Wren trusts her judgement.
+    juniper: Patch brought Wren on; Wren trusts their judgement.
     pip: Asks Pip when a library book is due.
 tools: [schedule, web]
 initiative:
@@ -135,7 +135,7 @@ sprig. Kid sprigs have their own fields and hard limits: see
 
 A routine is a job: a task the sprig runs on a schedule, in its own
 voice, and reports on. Ask in chat ("Wren, every Sunday at 6pm suggest
-what to read next"), or include `routines` when Juni drafts the sprig.
+what to read next"), or include `routines` when Patch drafts the sprig.
 The sprig needs the `schedule` scope to make or change its own.
 
 ```json
@@ -238,7 +238,7 @@ is refused if anything looks like a secret. On another Thicket:
 thicket import-sprig wren.sprig
 ```
 
-or send the file to Juni in chat. Every file is shown as a diff first;
+or send the file to Patch in chat. Every file is shown as a diff first;
 the sprig arrives as a family sprig with every tool at `draft`, and any
 integration scopes it asked for are listed for the owner to grant
 ([Sharing a sprig](characters.md#sharing-a-sprig)).
@@ -274,13 +274,13 @@ thicket sprig starter bill-tracker --tier family    # shared instead of yours al
 thicket sprig starter chore-chart --check-ins       # with its suggested check-ins on
 ```
 
-Or ask Juni: she offers the one that fits what you've told her ("you
+Or ask Patch: they offer the one that fits what you've told them ("you
 said you have a 9-year-old: want a reading buddy?") and shows you every
 file before anything is added. Added starters differ from an imported
 package in four ways: suggested routines arrive **paused** (turn them
 on in chat or on the dashboard once you've tried the sprig), suggested
 [check-ins](characters.md) stay **off** unless you say yes as it's added
-(`--check-ins`, or tell Juni; later, `set_initiative`), the starter's
+(`--check-ins`, or tell Patch; later, `set_initiative`), the starter's
 own levels and daily spend cap are set, and a kid starter can become a
 kid sprig. Only an owner or admin adds a kid starter; they
 become its parent and see the parent preview first: everything it will
