@@ -2,7 +2,7 @@ module github.com/theshield2594/thicket
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/bwmarrin/discordgo v0.29.0
