@@ -124,9 +124,9 @@ function anyWorking() {
 // markField returns a canvas. shape is 'limb' (a planet's edge), 'band'
 // (thin strip, dense to the right) or 'disc'. keep marks a long-lived
 // canvas that is moved between renders rather than rebuilt.
-function markField(shape, cls, keep = false) {
+function markField(shape, cls, keep = false, busy = anyWorking) {
   const canvas = h('canvas.marks' + (cls ? '.' + cls : ''), { 'aria-hidden': 'true' });
-  const f = { canvas, shape, keep, w: 0, h: 0, energy: anyWorking() ? 1 : 0, t: (Math.random() * 1000) | 0, seen: false, drawn: 0 };
+  const f = { canvas, shape, keep, busy, w: 0, h: 0, energy: busy() ? 1 : 0, t: (Math.random() * 1000) | 0, seen: false, drawn: 0 };
   new ResizeObserver(() => { f.w = 0; drawField(f, performance.now()); }).observe(canvas);
   fields.add(f);
   wakeFields();
@@ -150,9 +150,10 @@ function density(f, x, y, W, H, t) {
   const n = 0.6 * noise(x / 7 + t, y / 5 - t * 0.6) + 0.4 * noise(x / 2.3 - t * 1.7, y / 1.9 + t);
   const e = f.energy;
   if (f.shape === 'band') {
-    const from = 0.42 - 0.22 * e;
+    // Idle: a sparse tail at the far end. Working: the whole band fills.
+    const from = 0.64 * (1 - e);
     const ramp = Math.max(0, (x / W - from) / (1 - from));
-    return ramp * ramp * (0.35 + 0.75 * n) * (0.75 + 0.5 * e);
+    return ramp * (0.2 + 0.8 * n) * (0.35 + 1.15 * e);
   }
   // Distance from a large circle whose edge sweeps through the field.
   const px = x * CELL_W, py = y * CELL_H, pw = W * CELL_W, ph = H * CELL_H;
@@ -163,12 +164,12 @@ function density(f, x, y, W, H, t) {
   const cx = disc ? pw * 0.5 : wide ? pw * 0.72 : pw * 0.16 + R;
   const cy = disc ? ph * 0.5 : wide ? ph * 2.4 : ph * 0.5;
   const r = Math.hypot(px - cx, py - cy) / R;
-  const rim = Math.exp(-(((r - 1) / (disc ? 0.07 : wide ? 0.03 : 0.018)) ** 2));
+  const rim = Math.exp(-(((r - 1) / (disc ? 0.07 : wide ? 0.05 : 0.045)) ** 2));
   // Inside the body: a dense, even dither. Outside: bright drifting mass
   // close to the edge, thinning out with distance.
   const inside = r < 1 ? 0.12 + 0.62 * n * (0.45 + 0.55 * r) : 0;
   const out = r - 1;
-  const mass = r >= 1 && !disc ? Math.max(0, n * 1.25 - out * (wide ? 1.6 : 2.4) - 0.1) : 0;
+  const mass = r >= 1 && !disc ? Math.max(0, 0.35 + n * 1.1 - out * (wide ? 1.1 : 1.5)) : 0;
   return (inside + mass) * (0.85 + 0.5 * e) + rim;
 }
 
@@ -196,7 +197,7 @@ function drawField(f, now) {
       const d = Math.min(1, density(f, x, y, f.w, f.h, t));
       const k = Math.round(d * top);
       if (k <= 0) continue;
-      g.globalAlpha = 0.3 + 0.7 * d;
+      g.globalAlpha = 0.45 + 0.55 * d;
       g.fillText(MARKS[k], x * CELL_W + 2, y * CELL_H + 1);
     }
   }
@@ -228,7 +229,7 @@ function tickFields(now) {
     }
     f.seen = true;
     live++;
-    const target = working ? 1 : 0;
+    const target = f.busy() ? 1 : 0;
     if (REDUCED.matches) {
       if (f.energy !== target || !f.drawn) { f.energy = target; drawField(f, now); }
       continue;
@@ -1071,10 +1072,12 @@ function renderSidebar() {
       return h('button', { role: 'listitem', title: s.role, onclick: () => openChat(chatOf(id)) }, orb(s, 46), h('span', {}, s.name));
     })),
     h('div.sb-scroll', {},
-      !q && memoryRows(),
-      !q && householdRows(),
-      matches(ROOM) && [h('div.sb-label', {}, 'Rooms'), sprigRow(chatOf(ROOM))],
-      ids.length > 0 && [h('div.sb-label', {}, h('span', {}, 'Sprigs'), h('span', {}, String(S.order.length))), ids.map((id) => sprigRow(chatOf(id)))],
+      ids.length > 0 && [h('div.sb-label', {}, h('span', {}, S.order.length > 1 ? 'Sprigs' : 'Chat'), S.order.length > 1 && h('span', {}, String(S.order.length))), ids.map((id) => sprigRow(chatOf(id)))],
+      // Everything from the household days stays, but quietly, below.
+      h('div.quiet-group', {},
+        matches(ROOM) && [h('div.sb-label', {}, 'Rooms'), sprigRow(chatOf(ROOM))],
+        !q && householdRows(),
+        !q && memoryRows()),
       q && !ids.length && !matches(ROOM) && h('div.d-empty', { style: { padding: '12px' } }, 'Nothing matches “' + S.filter + '”.')),
     h('div.sb-foot', {},
       h('div.status-line', {}, pills),
@@ -1982,6 +1985,7 @@ function buildPane(chat) {
       h('div.actions', {},
         h('button.icon-btn', { title: 'Details', 'aria-label': 'Toggle details', onclick: () => { focusPane(chat); toggleDetails(); } }, icon('info')),
         h('button.icon-btn.act-close', { title: 'Close pane', 'aria-label': 'Close pane', onclick: (e) => { e.stopPropagation(); closePane(chat); } }, icon('close')))),
+    markField('band', 'pane-field', true, () => isTyping(chat)),
     h('div.feed', {}, h('div.feed-inner')),
     composer(chat));
   paneEls.set(chat, el);
