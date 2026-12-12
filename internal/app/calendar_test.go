@@ -109,8 +109,12 @@ func TestHouseholdCalendar(t *testing.T) {
 
 	// A sprig job: scheduled runs and one that failed.
 	j, _ := a.DB.CreateJob(ctx, store.Job{UserID: h.owner.ID, Character: "hal", Name: "Lights check", Schedule: "0 9 * * *", Prompt: "x"})
+	// The store stamps runs with its own clock, so pin it to the test's day:
+	// on the real clock the run would fall outside the window viewed below.
+	a.DB.SetClock(func() time.Time { return now.Add(-time.Hour) })
 	runID, _ := a.DB.StartJobRun(ctx, j.ID, now.Add(-time.Hour))
 	a.DB.FinishJobRun(ctx, runID, "error", "", "boom", 0)
+	a.DB.SetClock(time.Now)
 
 	// A family sprig puts dinner on the household calendar.
 	c, _ := character.Parse([]byte(sage))
