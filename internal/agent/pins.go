@@ -191,7 +191,7 @@ func (e *Engine) pinCommand(ctx context.Context, in channel.Incoming, user *stor
 	if err != nil {
 		return "", err
 	}
-	if target.Role != "user" && target.Role != "assistant" && target.Role != "document" {
+	if target.Role != "user" && target.Role != "assistant" && target.Role != "document" && target.Role != "image" {
 		return "That's one of Thicket's own notes, which I can't pin.", nil
 	}
 	if pin == target.Pinned {
@@ -391,6 +391,8 @@ func (e *Engine) pinnedBlock(pins []store.Message, shown []store.Message) string
 		case "document":
 			name, text, _ := strings.Cut(content, "\n")
 			content = wrapUntrusted("pdf "+name, cutRunes(text, pinnedItemChars))
+		case "image":
+			content = "[the user sent the image " + cutRunes(content, pinnedItemChars) + "]"
 		default:
 			content = cutRunes(content, pinnedItemChars)
 		}

@@ -1216,7 +1216,7 @@ const SETTING_SECTIONS = {
   spending: ['budget.daily_usd', 'budget.monthly_usd', 'budget.ask_above_usd', 'model_usd_per_mtok_in', 'model_usd_per_mtok_out'],
   homelab: ['homelab.autofix'],
   behaviour: ['consistency_check', 'checkin_days', 'history_tokens'],
-  web: ['web_search', 'search_url', 'pdf_engine', 'document_chars'],
+  web: ['web_search', 'search_url', 'pdf_engine', 'document_chars', 'image_turns'],
   voice: ['local_voice', 'transcribe_model', 'transcribe_url', 'speech_url', 'speech_model', 'speech_voice', 'speech_usd_per_1k_chars'],
 };
 
@@ -1225,7 +1225,7 @@ const SETTING_LABELS = {
   'budget.daily_usd': 'Daily cap (USD)', 'budget.monthly_usd': 'Monthly cap (USD)', 'budget.ask_above_usd': 'Ask before spending more than (USD)',
   model_usd_per_mtok_in: 'Price per million prompt tokens (USD)', model_usd_per_mtok_out: 'Price per million reply tokens (USD)',
   'homelab.autofix': 'Fix problems on its own', consistency_check: 'Personality check', checkin_days: 'Check in after quiet days', history_tokens: 'Conversation history (tokens)',
-  web_search: 'Web search', search_url: 'SearXNG address', pdf_engine: 'PDF reader', document_chars: 'PDF text kept (characters)',
+  web_search: 'Web search', search_url: 'SearXNG address', pdf_engine: 'PDF reader', document_chars: 'PDF text kept (characters)', image_turns: 'Image re-sent for (messages)',
   local_voice: 'Use the voice plugin', transcribe_model: 'Transcription model', transcribe_url: 'Transcription server', speech_url: 'Speech server',
   speech_model: 'Speech model', speech_voice: 'Voice', speech_usd_per_1k_chars: 'Speech price per 1,000 characters (USD)',
   timezone: 'Default timezone', backup_dir: 'Backup folder', backup_schedule: 'Backup schedule', backup_keep: 'Backups kept',
