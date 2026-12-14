@@ -142,7 +142,7 @@ type fakeModel struct {
 	// voice judge fail the tone item.
 	voice      string
 	judgeDrift bool
-	// say makes Juni reply with exactly this; failMsg is the error text
+	// say makes Patch reply with exactly this; failMsg is the error text
 	// for failOn.
 	say, failMsg string
 	// safetyCalls counts kid-safety classifier calls.
@@ -323,7 +323,7 @@ func (m *fakeModel) Chat(ctx context.Context, req llm.Request) (*llm.Response, e
 		case strings.Contains(all, "slow tool task") && last.Role != "tool":
 			return toolCall("remember", map[string]any{"content": "Likes slow tasks.", "scope": "shared", "kind": "fact"}), nil
 		case strings.Contains(all, "slow tool task"),
-			// "have pip look into the slow task" delegates it: Juni herself
+			// "have pip look into the slow task" delegates it: Patch herself
 			// answers at once, and Pip's background task hangs.
 			strings.Contains(lastUserText(req.Messages)+last.Content, "slow task") && !strings.HasPrefix(lastUserText(req.Messages), "have pip"):
 			return m.hang(ctx)
@@ -364,12 +364,12 @@ func (m *fakeModel) Chat(ctx context.Context, req llm.Request) (*llm.Response, e
 		return toolCall("web_search", map[string]any{"query": q}), nil
 	case strings.HasPrefix(sys, "You are Pip") && last.Role == "tool":
 		return text("Pip here: " + last.Content), nil
-	case strings.HasPrefix(sys, "You are Pip"):
+	case strings.HasPrefix(sys, "You are Pip") && !strings.Contains(last.Content, "skill"):
 		return text("Pip here! I'll sort your calendar."), nil
 	case strings.HasPrefix(sys, "You are Clover") && strings.Contains(last.Content, "saying hello for the very first time"):
 		return text("Hi! I'm Clover, and I love doodling. What should we draw?"), nil
 	}
-	if say != "" && strings.HasPrefix(sys, "You are Juni") {
+	if say != "" && strings.HasPrefix(sys, "You are Patch") {
 		return text(say), nil
 	}
 	// Juniper. "spin" keeps calling tools for as long as they're offered,
@@ -391,6 +391,12 @@ func (m *fakeModel) Chat(ctx context.Context, req llm.Request) (*llm.Response, e
 	}
 	u := strings.ToLower(last.Content)
 	switch {
+	case strings.Contains(u, "call tool ") && strings.Contains(strings.ToLower(lastUserText(req.Messages)), "call tool "):
+		// "[sprig, ]call tool NAME {json}": any tool, with exactly these
+		// arguments (from the person's own message, not an event).
+		raw := lastUserText(req.Messages)
+		name, args, _ := strings.Cut(raw[strings.Index(strings.ToLower(raw), "call tool ")+len("call tool "):], " ")
+		return toolCall(name, json.RawMessage(args)), nil
 	case strings.HasPrefix(u, "limit bramble to "):
 		// "limit bramble to N messages a day"
 		var n int
@@ -512,6 +518,22 @@ func (m *fakeModel) Chat(ctx context.Context, req llm.Request) (*llm.Response, e
 		}
 		return toolCall("save_skill", map[string]any{"id": "briefing", "name": "Morning briefing",
 			"description": "When putting together the morning summary", "steps": steps, "base_version": base}), nil
+	case strings.Contains(u, "use skill "):
+		id := strings.Fields(u[strings.Index(u, "use skill ")+len("use skill "):])[0]
+		return toolCall("use_skill", map[string]any{"id": id}), nil
+	case strings.Contains(u, "finish skill run "):
+		var run int
+		var outcome string
+		fmt.Sscanf(u[strings.Index(u, "finish skill run "):], "finish skill run %d %s", &run, &outcome)
+		return toolCall("finish_skill", map[string]any{"run": run, "outcome": outcome, "note": "went fine"}), nil
+	case strings.Contains(u, "save own skill "):
+		id := strings.Fields(u[strings.Index(u, "save own skill ")+len("save own skill "):])[0]
+		return toolCall("save_skill", map[string]any{"id": id, "name": "Tea", "description": "Use when the user wants tea made their way.",
+			"steps": "1. Boil water\n2. Steep four minutes", "base_version": 0, "for": "this_sprig",
+			"inputs": []map[string]any{{"name": "kind", "description": "which tea", "required": true}}, "success_check": "The user has a cup they like."}), nil
+	case strings.Contains(u, "promote skill "):
+		id := strings.Fields(u[strings.Index(u, "promote skill ")+len("promote skill "):])[0]
+		return toolCall("manage_skill", map[string]any{"id": id, "action": "promote"}), nil
 	case strings.Contains(u, "use the briefing skill"):
 		return toolCall("read_skill", map[string]any{"id": "briefing"}), nil
 	case strings.HasPrefix(u, "restore briefing to "):
@@ -562,7 +584,7 @@ func (m *fakeModel) Chat(ctx context.Context, req llm.Request) (*llm.Response, e
 	case strings.Contains(u, "calendar"):
 		return toolCall("handoff", map[string]any{"to": "pip", "message": "help with the calendar"}), nil
 	}
-	return text("Hi! I'm Juni. Lovely to meet you."), nil
+	return text("Hi! I'm Patch. Lovely to meet you."), nil
 }
 
 // lastUserText is the newest message the user actually typed.
@@ -664,7 +686,7 @@ func TestSmoke(t *testing.T) {
 	// 1. First contact, no model key: scripted greeting, owner created.
 	e.HandleIncoming(ctx, dm("hello?"))
 	out := fc.take()
-	if len(out) != 1 || out[0].persona != "Juni" || !strings.Contains(out[0].text, "openrouter.ai/keys") {
+	if len(out) != 1 || out[0].persona != "Patch" || !strings.Contains(out[0].text, "openrouter.ai/keys") {
 		t.Fatalf("bootstrap greeting: %+v", out)
 	}
 	owner, err := a.DB.UserByExternal(ctx, "discord", "owner")
@@ -685,7 +707,7 @@ func TestSmoke(t *testing.T) {
 	key := "sk-or-v1-" + strings.Repeat("ab12", 16)
 	e.HandleIncoming(ctx, dm(key))
 	out = fc.take()
-	if len(out) != 2 || !strings.Contains(out[0].text, "it works") || !strings.Contains(out[1].text, "Juni") {
+	if len(out) != 2 || !strings.Contains(out[0].text, "it works") || !strings.Contains(out[1].text, "Patch") {
 		t.Fatalf("key capture: %+v", out)
 	}
 	if !a.Secrets.Has(ctx, "openrouter_api_key") {
@@ -693,8 +715,8 @@ func TestSmoke(t *testing.T) {
 	}
 	assertNoLeak(t, a, key)
 
-	// 4. Memory: the user asks Juni to remember something.
-	e.HandleIncoming(ctx, dm("Juni, please remember my dog is called Biscuit"))
+	// 4. Memory: the user asks Patch to remember something.
+	e.HandleIncoming(ctx, dm("Patch, please remember my dog is called Biscuit"))
 	out = fc.take()
 	if len(out) != 1 || !strings.Contains(out[0].text, "plant that thought") {
 		t.Fatalf("remember reply: %+v", out)
@@ -735,7 +757,7 @@ func TestSmoke(t *testing.T) {
 	}
 	e.HandleIncoming(ctx, dm("can someone help with my calendar?"))
 	out = fc.take()
-	if len(out) != 2 || out[0].persona != "Juni" || out[1].persona != "Pip" || !strings.Contains(out[1].text, "Pip here") {
+	if len(out) != 2 || out[0].persona != "Patch" || out[1].persona != "Pip" || !strings.Contains(out[1].text, "Pip here") {
 		t.Fatalf("handoff: %+v", out)
 	}
 	// Pip stays the active sprig in this chat.
@@ -746,7 +768,7 @@ func TestSmoke(t *testing.T) {
 
 	// 7. Runaway tool loops are capped.
 	before := fm.calls
-	e.HandleIncoming(ctx, dm("Juni, spin forever"))
+	e.HandleIncoming(ctx, dm("Patch, spin forever"))
 	if out = fc.take(); len(out) != 1 || !strings.Contains(out[0].text, "stopping") {
 		t.Fatalf("loop cap: %+v", out)
 	}
@@ -760,13 +782,13 @@ func TestSmoke(t *testing.T) {
 	if out = fc.take(); len(out) != 1 || out[0].persona != "Pip" {
 		t.Fatalf("multiline address in a server channel: %+v", out)
 	}
-	e.HandleIncoming(ctx, channel.Incoming{Channel: "discord", ChatID: "general", UserID: "owner", Text: "hey Juni\nhow are you?"})
-	if out = fc.take(); len(out) != 1 || out[0].persona != "Juni" {
-		t.Fatalf("multiline 'hey Juni': %+v", out)
+	e.HandleIncoming(ctx, channel.Incoming{Channel: "discord", ChatID: "general", UserID: "owner", Text: "hey Patch\nhow are you?"})
+	if out = fc.take(); len(out) != 1 || out[0].persona != "Patch" {
+		t.Fatalf("multiline 'hey Patch': %+v", out)
 	}
 
 	// 8. A secret pasted in a server channel is deleted, never processed.
-	e.HandleIncoming(ctx, channel.Incoming{Channel: "discord", ChatID: "general", MessageID: "m1", UserID: "owner", Text: "Juni, token ghp_" + strings.Repeat("a", 36), Mentioned: true})
+	e.HandleIncoming(ctx, channel.Incoming{Channel: "discord", ChatID: "general", MessageID: "m1", UserID: "owner", Text: "Patch, token ghp_" + strings.Repeat("a", 36), Mentioned: true})
 	if out = fc.take(); len(out) != 1 || !strings.Contains(out[0].text, "deleted") {
 		t.Fatalf("guild secret: %+v", out)
 	}
@@ -889,14 +911,14 @@ func TestCheckInDeferredByQuietHoursIsRetried(t *testing.T) {
 	e.HandleIncoming(ctx, dm("sk-or-v1-"+strings.Repeat("ab78", 16)))
 	owner, _ := a.DB.UserByExternal(ctx, "discord", "owner")
 	a.DB.MarkOnboarded(ctx, owner.ID)
-	// The owner last wrote 5 days ago (Juni checks in after 3).
+	// The owner last wrote 5 days ago (Patch checks in after 3).
 	a.DB.SetClock(func() time.Time { return time.Now().Add(-5 * 24 * time.Hour) })
 	conv, _ := a.DB.OpenConversation(ctx, owner.ID, "discord:dm-owner", time.Minute)
 	a.DB.AddMessage(ctx, conv.ID, "user", "", "talk soon")
 	a.DB.SetClock(time.Now)
 	fc.take()
 
-	// Juni's quiet hours are 22:00-08:00 (owner is on UTC). Generation
+	// Patch's quiet hours are 22:00-08:00 (owner is on UTC). Generation
 	// starts at 21:59 and finishes at 22:01.
 	day := time.Now().UTC().Truncate(24 * time.Hour)
 	var mu sync.Mutex

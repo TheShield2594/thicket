@@ -1,6 +1,6 @@
 package app
 
-// The guided part of first-run onboarding: the conversation with Juni
+// The guided part of first-run onboarding: the conversation with Patch
 // after the scripted key step. The guide reaches the host's prompt only
 // until complete_onboarding, its steps lead to the right tools, and it is
 // the owner's alone.
@@ -29,13 +29,13 @@ func TestOnboardingGuideUntilComplete(t *testing.T) {
 		return fc.take()
 	}
 
-	// Before complete_onboarding: Juni has the guide and its tools.
-	if out := say("hello!"); len(out) != 1 || out[0].persona != "Juni" {
+	// Before complete_onboarding: Patch has the guide and its tools.
+	if out := say("hello!"); len(out) != 1 || out[0].persona != "Patch" {
 		t.Fatalf("first chat: %+v", out)
 	}
 	sys := lastChatPrompt(fm)
-	if !strings.HasPrefix(sys, "You are Juni") || !strings.Contains(sys, onboardingHeading) {
-		t.Fatalf("Juni's prompt should carry the onboarding guide:\n%s", sys)
+	if !strings.HasPrefix(sys, "You are Patch") || !strings.Contains(sys, onboardingHeading) {
+		t.Fatalf("Patch's prompt should carry the onboarding guide:\n%s", sys)
 	}
 	if !strings.Contains(sys, "(you don't know their name yet)") || strings.Contains(sys, "Their timezone is already set") {
 		t.Fatalf("nothing about the owner is known yet:\n%s", sys)
@@ -87,8 +87,8 @@ func TestOnboardingGuideUntilComplete(t *testing.T) {
 	// ...and the guide is gone from then on, the profile kept.
 	say("morning!")
 	sys = lastChatPrompt(fm)
-	if !strings.HasPrefix(sys, "You are Juni") {
-		t.Fatalf("expected Juni's prompt, got:\n%s", sys)
+	if !strings.HasPrefix(sys, "You are Patch") {
+		t.Fatalf("expected Patch's prompt, got:\n%s", sys)
 	}
 	if strings.Contains(sys, onboardingHeading) || strings.Contains(sys, "Their timezone is already set") {
 		t.Fatalf("the onboarding guide outlived complete_onboarding:\n%s", sys)
@@ -101,15 +101,15 @@ func TestOnboardingGuideUntilComplete(t *testing.T) {
 func TestOwnerOnboardingNotForMembersOrKids(t *testing.T) {
 	h := setupHousehold(t)
 
-	// An adult member who just joined talks to Juni, but not through the
+	// An adult member who just joined talks to Patch, but not through the
 	// owner's setup tour.
-	if out := h.kimSays("hi Juni, I'm new here"); personas(out) != "Juni" {
+	if out := h.kimSays("hi Patch, I'm new here"); personas(out) != "Patch" {
 		t.Fatalf("member answered by %q", personas(out))
 	}
 	if kim, _ := h.a.DB.UserByID(h.ctx, h.kim.ID); !kim.OnboardedAt.IsZero() {
 		t.Fatal("test setup: the member should not be onboarded yet")
 	}
-	if sys := lastChatPrompt(h.fm); !strings.HasPrefix(sys, "You are Juni") || strings.Contains(sys, onboardingHeading) {
+	if sys := lastChatPrompt(h.fm); !strings.HasPrefix(sys, "You are Patch") || strings.Contains(sys, onboardingHeading) {
 		t.Fatalf("a member got the owner's onboarding:\n%s", sys)
 	}
 	// Their own name and timezone are still theirs to set.
@@ -117,25 +117,14 @@ func TestOwnerOnboardingNotForMembersOrKids(t *testing.T) {
 		t.Error("a member can't set their own profile")
 	}
 
-	// A kid lands on their kid sprig, which has no onboarding and no host tools.
-	if out := h.kidSays("hi"); personas(out) != "Bramble" {
-		t.Fatalf("kid answered by %q", personas(out))
+	// Kid accounts are from before Thicket was one bot: they get a plain
+	// note, and no model is called.
+	before := h.fm.calls
+	out := h.kidSays("hi")
+	if len(out) != 1 || !strings.Contains(out[0].text, "Kid accounts aren't supported") {
+		t.Fatalf("kid got: %+v", out)
 	}
-	sys := lastChatPrompt(h.fm)
-	if !strings.HasPrefix(sys, "You are Bramble") || strings.Contains(sys, onboardingHeading) {
-		t.Fatalf("a kid got the owner's onboarding:\n%s", sys)
-	}
-	tools := toolNames(h.fm)
-	for _, never := range []string{"set_user_profile", "complete_onboarding", "connect_chat_app", "add_integration", "invite_user"} {
-		if tools[never] {
-			t.Errorf("kid sprig offered onboarding tool %s", never)
-		}
-	}
-	// Even naming Juni, a kid never reaches the host's onboarding.
-	if out := h.kidSays("Juni, can you set me up?"); personas(out) != "Bramble" {
-		t.Fatalf("kid reached %q", personas(out))
-	}
-	if sys := lastChatPrompt(h.fm); strings.Contains(sys, onboardingHeading) {
-		t.Fatal("a kid got the owner's onboarding by asking for Juni")
+	if h.fm.calls != before {
+		t.Fatal("a kid's message reached the model")
 	}
 }

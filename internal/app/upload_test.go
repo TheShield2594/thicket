@@ -63,7 +63,7 @@ func TestWebUploads(t *testing.T) {
 		t.Fatalf("login: %d %v", code, out)
 	}
 	owner, _ := a.DB.Owner(ctx)
-	room := fmt.Sprintf("%d.all", owner.ID)
+	room := fmt.Sprintf("%d.juniper", owner.ID)
 	path := "/api/chats/" + room + "/messages"
 
 	// A voice message alone (no text) and a text file.

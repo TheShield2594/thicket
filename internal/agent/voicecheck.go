@@ -47,14 +47,17 @@ func voiceUser() *store.User {
 // prompt, the configured model, no tools and no memories. The reply is
 // the model's own (no consistency rewrite), so drift isn't hidden.
 func (e *Engine) VoiceReply(ctx context.Context, c *character.Character, prompt string) (string, error) {
-	skills, err := e.DB.Skills(ctx)
+	skills, err := e.DB.SkillsFor(ctx, c.ID)
 	if err != nil {
 		return "", err
 	}
 	u := voiceUser()
 	u.OnboardedAt = e.now()
-	sys := buildSystemPrompt(promptInput{char: c, user: u, roster: e.Chars.All(), now: e.now(), onboarded: true, isDM: true, skills: skills,
-		hostTools: c.HasScope(character.ScopeCharacters)})
+	in := promptInput{char: c, user: u, roster: e.Chars.All(), now: e.now(), onboarded: true, isDM: true, skills: skills,
+		hostTools: c.HasScope(character.ScopeCharacters)}
+	in.homelab, _ = e.homelabState(c)
+	in.homelabUp = in.homelab // a replay has no tools: don't tell it the lab is unreachable
+	sys := buildSystemPrompt(in)
 	resp, err := e.LLM.Chat(llm.WithMeta(ctx, llm.Meta{Character: c.ID, Purpose: "voice-check", Origin: llm.OriginTask}), llm.Request{
 		Model:     c.Model,
 		Messages:  []llm.Message{{Role: "system", Content: sys}, {Role: "user", Content: prompt}},

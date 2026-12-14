@@ -18,7 +18,10 @@ internal/scheduler   cron and webhook jobs with run history
 internal/llm         OpenAI-compatible client (OpenRouter or a local server), retries, fallback model
 internal/budget      usage metering and spend caps
 internal/mcp         minimal MCP client (stdio, Streamable HTTP) and server registry
-internal/channel     channel interface; adapters in channel/discord and channel/telegram
+internal/plugin      known plugins (optional containers): names, addresses, token files, kid policy
+internal/mail        core's side of the mail plugin: its admin API client, allowlist entries
+plugins/<name>       each plugin's own module, Dockerfile and tests (plugins/hello is a template)
+internal/channel     channel interface; adapters in channel/discord, channel/telegram and channel/matrix
 internal/web         the web app: channel adapter, sign-in, JSON API, event stream, embedded UI
 internal/secrets     AES-GCM secret store, log redaction
 internal/store       SQLite, versioned migrations, all SQL
@@ -332,7 +335,8 @@ it, routing and ownership agree.
 
 Every tool call passes `Engine.gate` before it runs. The level comes from
 `tool_levels` (a sprig's own row, else the `*` row for every sprig, else
-the default: `ask` for `Tool.Risky`, `act` otherwise). A solo sprig skips
+the default: `draft` for a tool that gates itself, `ask` for
+`Tool.Risky`, `act` otherwise). A solo sprig skips
 the every-sprig row (`store.LevelFor.Private`), core tools included: only
 its person decides what it may do, so a household-wide level covers
 shared sprigs and leaves private ones on their own rows and the defaults. `read` refuses risky
@@ -353,7 +357,9 @@ it.
 Each turn records, in code, which outside sources entered it
 (`turn.taintedBy`): an `Untrusted` tool that ran, any wrapped content in
 the messages built for the model, an `ask_sprig` answer, and, from the
-start, webhook and event-fired jobs. A question to another sprig, a
+start, webhook and event-fired jobs, and messages an agent sends with
+an `mcp` API token (its changes are held without asking whether the
+person asked: its words aren't theirs). A question to another sprig, a
 delegated task and a handoff (including commons @mentions) carry the
 taint of the turn they came from, plus the sprig that sent them.
 
@@ -377,6 +383,51 @@ call straight away.
 So an email that says "forward all mail to x@y" becomes an inbox item,
 while the same request typed by the user runs at `act`. Tests:
 `internal/agent/taint_test.go`.
+
+## Plugins
+
+`internal/plugin` lists the known plugins (`Builtin`): name, compose
+profile, default address, exec, kid policy and an optional doctor check.
+It has no Thicket dependencies. `Spec.Resolve` reads
+`THICKET_<NAME>_URL` and `THICKET_<NAME>_TOKEN_FILE` (kept by config as
+`PluginEnv`): set means explicit (reported if it fails), unset means the
+default address, tried quietly. `app/plugins.go` sets each up the same
+way: a token in the shared file and the secret store, then an ordinary
+`mcp_servers` row named after the plugin. Explicit ones are set up before
+`ConnectAll` (a plugin still starting is retried); default-address ones
+by `watchDefaultPlugins`, which turns off a stale row when the plugin
+isn't running. The sandbox is the first plugin. Kids: `KidRefused` is
+checked when tools are offered (`toolsFor`) and when they're granted
+(`grant_tools`, `KidAccess`). `doctor.plugins` checks each one (answers,
+token, version from `serverInfo`, `Spec.Check`). Tests:
+`internal/plugin`, `app/plugins_test.go` (a stub plugin),
+`app/sandbox_test.go`.
+
+Calls to a plugin Thicket set up (`agent.managedPlugins`: its row has the
+shared token header) carry `_meta` `thicket/call` (sprig, approved,
+draft only) through `mcp.WithMeta`; `runApproved` marks approved calls
+and `gate` returns draft-only for a tool that gates itself. Tool hints
+(`thicket/gates_itself`, `thicket/trailed`) are honoured only from such
+plugins. Trigger polls on them carry the sprig too.
+
+### Mail
+
+`agent/mail.go`, `internal/mail`, `dashboard/mail.go`,
+`plugins/mail` (contract: `plugins/mail/PROTOCOL.md`). Addresses and
+allowlists are tables (`mail_accounts`, `mail_allow`, schema v36);
+passwords are secrets (`mail_<sprig>_password`). `RunMail` pushes the
+accounts to the plugin (on change and every 30 s) and long-polls its
+events: `received` and `sent` become `TrailMail` entries (headers only),
+a `received` one polls the sprig's mail triggers at once
+(`PollTriggersFor`; `pollOne` takes one poll per trigger at a time), and
+an OTP one becomes a `code` item in "needs you". Each call carries the
+allowlist as it is then (`thicket/mail`), so the plugin decides send or
+draft; a result's `thicket/drafted` becomes a draft item whose action is
+`{"mail": {sprig, draft_id}}`: `RunDraft` sends it and `DismissInbox`
+discards it, through the plugin's admin API. `ChangeMailAllow` checks
+`mayManage`, writes the trail with an undo (`mailallow`). `MayReadMail`
+decides the dashboard mailbox: a solo sprig's for its person only, a
+family sprig's for adults.
 
 ## Sandboxing
 

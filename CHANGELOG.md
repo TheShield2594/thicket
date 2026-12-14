@@ -4,7 +4,276 @@ All notable changes are listed here. Thicket uses small releases and
 versioned database migrations; upgrades never require manual steps unless
 stated.
 
-## Unreleased: kill switch, sandboxing, sprig owners, "remember this" and presence (schema v31)
+## Unreleased: the homelab bot, kill switch, sandboxing, sprig owners, "remember this" and presence (schema v36)
+
+- **Patch fixes what fell over, on their own.** New recovery tools
+  (`docker_container_recover`, `proxmox_guest_recover`,
+  `truenas_app_recover`) only start, restart or redeploy, at most 3 times
+  per target per hour. Patch runs them without asking (even in a turn
+  that read logs), checks the fix held, and tells you what broke, what
+  they did and the real fix, on Discord or wherever you are. Turn this
+  off with **Fix common problems on its own** in Settings → Homelab
+  (`homelab.autofix`, on by default). The issue watch now checks every
+  5 minutes. See [Fixing things on its own](docs/homelab.md#fixing-things-on-its-own).
+- **Portainer and TrueNAS apps.** `HOMELAB_PORTAINER_URL` and
+  `HOMELAB_PORTAINER_API_KEY` add every Docker environment Portainer
+  manages as a Docker host, plus `portainer_environments`,
+  `portainer_stacks`, `portainer_stack_file` (secrets hidden) and
+  `portainer_stack_action` (asks first). `truenas_apps`,
+  `truenas_app_action` (asks first) and crashed-app issues for TrueNAS.
+- **Patch knows the platforms**: Docker exit codes and crash loops,
+  Portainer stacks, Proxmox storage, backups and quorum, ZFS and TrueNAS
+  apps, common networking faults. This goes in the prompt only while the
+  homelab plugin is connected.
+- **The web app is a call with Patch.** Patch sits in the middle of a
+  black stage as a Bayer-dithered sphere that blinks, looks around,
+  narrows their eyes at critical issues and talks, with an issue counter,
+  a vertical name, their latest line and a status table. The pill
+  switches between Bayer 4×4, Bayer 8×8 and ASCII. Chat, Lab (issues
+  with "Look into it" and "Fix it", hosts, guests and pools, from the new
+  `GET /api/lab`), Routines, Memory and Settings open in one side panel.
+- **One bot, nothing else.** Households and kid sprigs, the calendar,
+  the Everyone room, side-by-side chats, other characters, the sprig
+  gallery, starter sprigs and importing or sharing sprigs are gone, with
+  their commands, API endpoints and settings. Your data stays in the
+  database (no migration removes anything), and Patch's memories,
+  routines and chats are untouched.
+- **Thicket is now a single homelab bot.** The host is Patch, a homelab
+  tinkerer who watches your lab, digs into problems as they start, helps
+  you fix them and suggests improvements, one at a time. Patch remembers
+  your setup and every incident with its fix. Patch's first conversation
+  is about your lab: what you run, a first look with the homelab tools,
+  and an offer to set up an issue watch (a trigger on `homelab_issues`
+  every 10 minutes) and a weekly review. See [The homelab bot](docs/homelab.md).
+- **The homelab plugin** (`thicket-homelab`, in the default stack): an
+  MCP server for Docker hosts (through a docker-socket-proxy or a
+  socket), Proxmox VE (API token, with certificate pinning for
+  self-signed certificates) and TrueNAS SCALE 25.04 and later (JSON-RPC
+  over WebSocket, since TrueNAS removed its REST API). Read-only tools
+  for overviews, containers, logs, inspect output (never environment
+  variables), guests, storage, failed tasks, pools and alerts.
+  `homelab_issues` lists what's wrong right now with stable ids, so a
+  trigger fires once per problem. Starting, stopping and restarting
+  containers and guests always asks first; `HOMELAB_READ_ONLY=true`
+  removes those tools. The plugin's keys never leave its container. The
+  host's bundled character file grants it `mcp:homelab/*`.
+- Upgrading: an unedited `juniper.md` (Juni as shipped) becomes Patch,
+  with the same id (`juniper`), so memories, routines and chats carry
+  over. The bundled avatar and voice tests are replaced too, if
+  unedited. An edited `juniper.md` is kept, and the owner gets a notice
+  at most once a month explaining how to switch. Messages and docs that
+  named Juni now name Patch. The host may send 6 unprompted messages a
+  day instead of 3, so alerts aren't held back.
+
+- Settings is a dialog with sections down the side: AI, Spending,
+  Behaviour, Web and documents, Voice and Connectors for the owner and
+  admins, then Your account (name, timezone, digest, password, sessions)
+  and Appearance (theme, notifications) for everyone. The rarely changed
+  settings (backups, rate limits, the raw model server address) are
+  under Advanced, shown with the Advanced mode switch. The separate
+  account sheet is gone; the gear in the sidebar opens the dialog for
+  every role.
+- Providers in Settings: the web app's Settings screen lists every place
+  models can run (OpenRouter, the hosted providers, your own server) with
+  its state: not set up, ready, or in use. Set one up by pasting its key
+  (checked with the provider before it's stored) or your server's
+  address; Thicket picks the models as it does in chat. Keys for
+  providers you switch away from are kept encrypted, so switching back
+  is one click, also after a switch made in chat. A hosted provider's
+  key is no longer sent to your own server after switching to it there.
+  The model settings suggest the ids the provider in use lists.
+- Local speech (#84): the optional `thicket-voice` plugin
+  (`docker compose --profile voice up -d`) hears voice messages with
+  whisper.cpp and reads replies aloud with Piper, on your own machine,
+  behind OpenAI-compatible `/v1/audio/transcriptions` and
+  `/v1/audio/speech`. With it, a voice message on Telegram, Discord or
+  in the web app is transcribed and answered out loud with no OpenRouter
+  key, also on a local model server (which used to say the message
+  wasn't transcribed). Models (about 130 MB) download on first start into
+  the `voice-models` volume, each checked against a pinned SHA-256; the
+  image is built for amd64 and arm64. It publishes no port and needs the
+  token Thicket shares, like the sandbox. A new `transcribe_url` setting
+  sends voice messages to any OpenAI-compatible speech-to-text server,
+  the way `speech_url` works for speech; local transcription is recorded
+  at $0. New installs use the plugin for both whenever it runs (the new
+  `local_voice` setting, on by default). **Existing installs keep their
+  current settings**: on the first start of this version, an install
+  that already has people gets `local_voice` stored off. To switch, start
+  the plugin and tell Juni "set local_voice to true" (or
+  `thicket settings set local_voice true`); `transcribe_url` and
+  `speech_url` still win, and OpenRouter stays available.
+  `thicket doctor` checks both endpoints with a round trip (a phrase
+  spoken, then heard back). See [Voice](docs/voice.md).
+
+- A sprig's own web browser (#91): the optional `thicket-browser`
+  plugin (`docker compose --profile browser up -d`, amd64 and arm64)
+  runs one Chromium per sprig that is using it (at most 2 at once; an
+  unused one closes after 10 minutes), driven by Playwright, with the
+  tools `open`, `read_page`, `click`, `type`, `select`, `screenshot`,
+  `back` and `done`; pages are untrusted content. Each sprig's browser
+  only reaches the sites on its allowlist (site names, subdomains
+  included; only its owner changes it, in chat with `browser_allowlist`,
+  on the dashboard's new **Browser** page or through
+  `/api/v2/sprigs/{id}/browser/allowlist`, every change in the trail and
+  undoable), enforced for every request (redirects, page parts,
+  downloads) by an egress proxy inside the container that also refuses
+  private, loopback, link-local and metadata addresses after DNS and
+  connects to the address it checked; a blocked page tells the sprig
+  which site and that you can allow it. Logins persist in a per-sprig
+  profile sealed with AES-256-GCM under a key from Thicket's secret
+  store, open only on a tmpfs. Downloads go to a capped per-sprig folder
+  and are the only files a sprig can upload. Kid sprigs can't have it.
+  `thicket doctor` checks that Chromium starts and the proxy blocks what
+  it must; `thicket backup --browser-profiles` adds the sealed profiles
+  (left out by default). The allowlist is kept in the settings table, so
+  there is no schema change. See [The browser](docs/browser.md).
+
+- Sprigs' own email addresses (schema v36, #88, #89, #90): the optional
+  `thicket-mail` plugin (`docker compose --profile mail up -d`) gives a
+  sprig its own address over JMAP, or IMAP and SMTP (TLS only; plaintext
+  and servers without STARTTLS are refused). You make the address and an
+  app password and give them to Juni in a DM; the password goes to the
+  encrypted store and the redactor, and to the plugin's memory only. The
+  sprig lists, reads, drafts, sends, replies and archives; mail is
+  untrusted content, HTML turned into text, links shown with their real
+  target, one-time codes hidden from the sprig and shown to you in
+  "needs you". It sends on its own only at `act`, to recipients that are
+  **all** on its allowlist (addresses or `@domain`s only its owner
+  changes, in chat, on the dashboard or through
+  `/api/v2/sprigs/{id}/mail/allowlist`; every change in the trail and
+  undoable), under a daily limit (20); anything else is a draft in its
+  Drafts and in "needs you" with **Send** and **Discard**. Every send and
+  receive is in the trail (from, to, subject, size, message id, never
+  the body); new mail checks the sprig's mail triggers at once; mail
+  older than 90 days isn't offered to it. The dashboard's new **Mail**
+  page shows each mailbox you may see (a private sprig's only to its
+  person, a shared one's to adults), as text, with attachments as
+  downloads. Kid sprigs can't have email. `thicket doctor` checks each
+  address, with advice on SPF, DKIM and DMARC. Plugins Thicket set up are
+  now told which sprig is calling and whether a person approved the call
+  (`_meta` `thicket/call`), and may mark tools that gate themselves or
+  trail themselves. "Needs you" gains a `code` kind (the inbox table is
+  rebuilt by the migration). See [Email](docs/mail.md).
+
+- More model providers: besides OpenRouter and your own server, Thicket
+  now knows hosted OpenAI-compatible providers and subscriptions:
+  OpenCode Zen, OpenCode Go, Nous Portal, OpenAI, Anthropic, Google
+  Gemini, xAI, Mistral, DeepSeek, Groq, Cerebras, Together AI, Fireworks,
+  DeepInfra, Hugging Face, NVIDIA NIM, Moonshot (Kimi), Z.ai (pay-as-you-go
+  and the GLM Coding Plan), Chutes, Synthetic and Venice. Send Juni the
+  key in a DM (with the provider's name when its keys look like others',
+  as in `deepseek sk-…`), pick option 3 in `thicket init`, or set
+  `THICKET_PROVIDER` and `THICKET_MODEL_API_KEY`. Thicket checks the key,
+  picks a main and a cheap model from what the provider lists, and
+  `thicket doctor` checks the key too. Subscriptions count as $0 a call;
+  for pay-as-you-go providers, which don't report costs, the new
+  `model_usd_per_mtok_in` and `model_usd_per_mtok_out` settings price
+  calls for the spend caps. PDFs, voice messages and web search work as
+  they do with a local server. See [Providers](docs/providers.md).
+
+- Plugins (#78): optional abilities run in their own containers, started
+  by a compose profile and connected as built-in integrations named after
+  them; the core bundles none. Each is found at `THICKET_<NAME>_URL` (or
+  its default address, tried quietly: a plugin that isn't running is
+  simply absent) and shares a token through `THICKET_<NAME>_TOKEN_FILE`.
+  No sprig can use one until it is granted `mcp:<name>/*`: by the owner
+  or an admin for a shared sprig, by its person for a private one (a
+  member may grant only plugins, only to their own sprig); kid sprigs
+  are refused plugins whose policy says so. `thicket doctor` checks each
+  one (answers, token accepted, version). Setting a plugin's URL to empty
+  or `off` now turns its integration off. The sandbox is now the first
+  plugin; its token file is now readable only by Thicket's user and group
+  (`0640`), which the sandbox image's user joins, so update both images
+  together. `plugins/hello` is a template; see
+  [Plugins](docs/plugins.md).
+
+- Level floors (schema v34, #79): some calls ask first whatever their
+  permission level. During the first three runs of a sprig's own skill,
+  everything it does that changes something asks first; an integration
+  can floor its next calls by putting `"thicket/floor": {"min_level":
+  "ask", "reason": "payment page"}` in a tool result's `_meta` (it can
+  raise a floor, never lower one). The stricter of the level and the
+  floor applies, so `draft` and `read` stay as they are. The prompt says
+  why ("Always asks: payment page."), as does "needs you"; the trail
+  records the level, the floor and the reason. See
+  [Calls that always ask](docs/mcp.md#calls-that-always-ask-level-floors).
+
+- A shared sprig gallery (#82). Set `THICKET_GALLERY_URL` to a
+  gallery's `index.json` (off when empty): Thicket fetches it through the
+  same public-address rules as web pages, at most 4 MB, checks it against
+  its schema, caches it and fetches it again daily. `thicket gallery
+  list`, `show NAME` and `install NAME` browse and install; a download is
+  refused unless its size and SHA-256 match the index, its key isn't
+  revoked and it's signed by the author key the index lists, then goes
+  through the normal import preview. The index's revocation list is
+  honoured on top of `gallery.revoked_keys`, for files too. The
+  dashboard's new **Gallery** page lists the sprigs and opens the same
+  preview, and `thicket doctor` checks the index and the cache's age. For
+  running a gallery: `thicket gallery verify`, `build-index` and
+  `build-site`, a JSON Schema for `index.json` (and the repository's
+  `authors.json` and `revoked.json`), and a ready-to-copy repository in
+  `gallery/template/` with CI that refuses failing changes and review
+  steps for moderators. See [docs/gallery.md](docs/gallery.md).
+
+- Juni suggests a sprig from the gallery (#83). With a gallery set up,
+  Juni (only) gets `gallery_search`, which looks through the cached index
+  with no network call, and `gallery_preview`. When you describe a need,
+  she suggests up to three gallery sprigs before the usual interview and
+  shows the import preview for the one you pick; only your approval of it
+  installs anything. Search results are untrusted content: wrapped, and
+  they taint the turn, so an action a description asks for is held for
+  you, not done.
+
+- Signed gallery packages (schema v35, #81). `thicket gallery keygen`
+  makes your Ed25519 author key (kept in the encrypted secret store);
+  `thicket export-sprig ID --for-gallery` writes a signed package holding
+  only `character.md`, `sprig/avatar.json`, voice tests, `skills/*.md`,
+  `manifest.json` and `signature`, and refuses a sprig whose tools name
+  anything but whole scopes. Importing one (`import-sprig`, chat or the
+  web app) checks the signature first, then every hash, and refuses
+  links, `..`, absolute paths, non-UTF-8, anything but Markdown, YAML or
+  JSON, oversized files, files failing their JSON Schema, and MCP server
+  or integration definitions, each with the reason. Author keys are
+  trusted on first use (shown with their fingerprint); an update must be
+  signed by the same key; revoked keys (`thicket gallery revoke`) are
+  refused. The sprig gets no scopes and every tool at draft, can't become
+  a kid sprig, and its skills wait as its own, inactive, until approved
+  (`thicket skill approve`, or in chat). See [docs/gallery.md](docs/gallery.md).
+
+- A sprig's own skills and skill runs (schema v33, #80). A skill can
+  belong to one sprig: only it is offered the skill. Its files live in
+  `characters/<id>/skills/<skill>.md`, the source of truth, mirrored into
+  the store on start and whenever they change. Teach one in chat
+  (`save_skill` with `for: this_sprig`); whoever may manage the sprig
+  can change it, so a member can teach their own private sprig.
+  Promoting one to the shared library takes the owner or an admin (in
+  chat, or `thicket skill promote ID`) and goes in the trail. Sprigs
+  follow a skill with `use_skill`, which records a run, and
+  `finish_skill` records how it went (succeeded, failed; stopping the
+  reply marks it stopped by you); run counts are kept per sprig and
+  skill. Optional `inputs` and `success_check` skill fields, validated.
+  Shared skills work as before. See
+  [A sprig's own skills](docs/skills.md#a-sprigs-own-skills).
+
+- Matrix (off by default, `docs/matrix.md`): set
+  `THICKET_MATRIX_HOMESERVER` and the bot account's access token
+  (`THICKET_MATRIX_TOKEN`, `thicket secrets set matrix_token`, or sent to
+  Juni in a DM) and sprigs answer DMs, mentions and replies in Matrix
+  rooms, through `/sync` long polling (no open port). Replies start with
+  the sprig's name; images and files come through as attachments;
+  linking, invites, "reach me on Matrix" and remembering by reaction work
+  as on the other apps. End-to-end encrypted rooms aren't supported yet:
+  the bot declines invites to them with the reason, and leaves a room
+  that turns encryption on, saying why. Without the homeserver set,
+  nothing changes.
+
+- API token kinds (schema v32): `cli`, `mcp` and `app`, enforced by the
+  server. An agent's token (`thicket api-token create NAME --kind mcp`)
+  can't answer approvals, pause, resume, undo or use `/api/v2`, and what
+  it asks a sprig to change is held in its person's inbox. App sign-in
+  tokens work only with `/api/v2`. Existing tokens become `cli` (or
+  `app`); `thicket mcp` warns when given a `cli` token, so make agents a
+  new `--kind mcp` one.
 
 - Security review (#26, see `docs/security.md`). Admin and permission
   tools (settings, integrations, grants, levels, invites, skills) are

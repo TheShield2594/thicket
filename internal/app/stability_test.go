@@ -27,6 +27,10 @@ import (
 // haState is what get_state returns (default "light is off").
 var haState atomic.Value
 
+// haMeta, when set, is the _meta object every tools/call result carries
+// (a level floor, floors_test.go).
+var haMeta atomic.Value
+
 // haCalls records the body of every tools/call the fake HA receives.
 var haCalls struct {
 	sync.Mutex
@@ -36,6 +40,7 @@ var haCalls struct {
 func fakeHA(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
 	haState.Store("light is off")
+	haMeta.Store("")
 	haCalls.Lock()
 	haCalls.bodies = nil
 	haCalls.Unlock()
@@ -73,7 +78,11 @@ func fakeHA(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Int32) {
 			} else {
 				reads.Add(1)
 			}
-			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":%q}]}}`, *req.ID, out)
+			meta := ""
+			if m := haMeta.Load().(string); m != "" {
+				meta = `,"_meta":` + m
+			}
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":%q}]%s}}`, *req.ID, out, meta)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -228,7 +237,7 @@ func TestHeartbeatToTaskHandoff(t *testing.T) {
 	if len(runs) == 0 || runs[0].Status != "ok" {
 		t.Fatalf("job didn't run: %+v", runs)
 	}
-	if out := fc.take(); len(out) == 0 || out[len(out)-1].persona != "Juni" {
+	if out := fc.take(); len(out) == 0 || out[len(out)-1].persona != "Patch" {
 		t.Fatalf("job result not delivered: %+v", out)
 	}
 	a.Engine.HandleIncoming(ctx, dm("how are you?"))
@@ -296,7 +305,7 @@ func TestFailuresAreDeadLettered(t *testing.T) {
 		t.Fatalf("inbox: %+v", items)
 	}
 
-	// Juni can show it.
+	// Patch can show it.
 	a.Engine.HandleIncoming(ctx, dm("what needs me?"))
 	var listed string
 	for _, r := range fm.reqs {
@@ -400,13 +409,13 @@ func TestMemoryRememberListForget(t *testing.T) {
 	}
 }
 
-// Juni ships with five voice tests; a replay in voice passes and a drifted
+// Patch ships with five voice tests; a replay in voice passes and a drifted
 // one is caught, with the never-say list checked in code.
 func TestVoiceTests(t *testing.T) {
 	a, _, fm, ctx, _, _ := ready(t)
 	tests, err := character.LoadVoiceTests(a.Chars.Dir(), "juniper")
 	if err != nil || len(tests) != 5 {
-		t.Fatalf("Juni's voice tests: %d %v", len(tests), err)
+		t.Fatalf("Patch's voice tests: %d %v", len(tests), err)
 	}
 	for _, vt := range tests {
 		if vt.Reference == "" || vt.Notes == "" {
