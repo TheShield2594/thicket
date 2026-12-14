@@ -123,7 +123,7 @@ function refreshTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Thicket', click: show },
     { type: 'separator' },
-    { label: 'Start at login', type: 'checkbox', checked: login, click: (item) => { app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true }); refreshTray(); } },
+    { label: 'Start at login', type: 'checkbox', checked: login, click: (item) => { app.setLoginItemSettings({ openAtLogin: item.checked }); refreshTray(); } }, // Electron 44 removed openAsHidden; it only ever worked on macOS 12
     { label: 'Change server…', click: openSetup },
     { type: 'separator' },
     { label: 'Quit Thicket', click: () => { quitting = true; app.quit(); } },
