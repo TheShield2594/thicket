@@ -20,9 +20,6 @@ tools, run commands in the sandbox, change its own settings.
   reach other people's private sprigs or chats, administer Thicket, or
   use the server to reach places they couldn't reach themselves (the home
   network, cloud metadata).
-- **Kids** get kid sprigs only, under the limits their parents set, and
-  their details stay out of adults' memory and tools (see
-  `docs/household.md`).
 
 **What is not trusted**
 
@@ -53,7 +50,8 @@ provider seeing what it's sent.
   it; otherwise it's held in their inbox. Whether they asked is judged
   by the cheap model, shown only their own words and the call: code
   enforces its answer, but the answer is a model's judgment, so a request
-  worded to look like the person's could get through. Levels (`read`, `draft`,
+  worded to look like the person's could get through. An agent's
+  messages (an `mcp` API token) never count as asking. Levels (`read`, `draft`,
   `ask`, `act`) and approvals sit on top. See `docs/architecture.md`,
   "Untrusted content and act".
 - **Outbound requests**: `fetch_page` and web search check the address
@@ -78,13 +76,38 @@ provider seeing what it's sent.
   Thicket's data or key, as a non-root user with no capabilities, under
   memory, CPU and process limits, reached with a token compared in
   constant time. Each command needs the owner's approval by default.
+- **Sprigs' email** ([Email](mail.md)): mail is outside content (wrapped,
+  taints the turn, HTML turned into text in the plugin, links shown with
+  their real target, no remote images, one-time codes hidden from the
+  sprig). A sprig sends on its own only when every recipient is on an
+  allowlist that only its owner changes (in the trail), at `act`, under a
+  daily limit; the plugin checks this in code on each message, with the
+  allowlist Thicket sends on that call, and the sprig is named by Thicket,
+  never by the model. Anything else is a draft a person sends. Passwords
+  sit in the encrypted store and the plugin's memory, never on its disk
+  or in logs; IMAP, SMTP and JMAP are TLS only (plaintext and servers
+  without STARTTLS are refused). Kid sprigs can't have it. The dashboard
+  shows a private sprig's mailbox only to its person, never escapes text
+  into markup, and serves attachments only as sandboxed downloads.
+- **Sprigs' browser** ([The browser](browser.md)): one Chromium per
+  sprig in a container of its own (non-root, no capabilities, memory and
+  process limits; Thicket gets no Docker socket). Chromium's only network
+  path is a per-sprig egress proxy inside the container that allows only
+  the sites on the sprig's allowlist (only its owner changes it, in the
+  trail), refuses private, loopback, link-local and metadata addresses
+  after DNS and connects to the address it checked (no DNS rebinding),
+  for every request including redirects, subresources and downloads.
+  Profiles (logins) are sealed at rest with AES-256-GCM under a per-sprig
+  key from the encrypted secret store; the plain profile exists only on a
+  tmpfs while the browser is open. Uploads are limited to the sprig's own
+  downloads. Pages are outside content. Kid sprigs can't have it.
 
 ## What was checked
 
 | Area | Checked | Result |
 |---|---|---|
 | Sessions and sign-in | token entropy, expiry, single use, storage; cookie flags; session lifetime and fixation; logout and password change; OIDC state, nonce, PKCE, issuer, audience, algorithms; redirects | fine, except: throttling (fixed), app tokens after a password change (fixed) |
-| Authorization | admin-only routes and tools, IDOR on chats, sprigs, jobs, approvals; private sprigs in dashboard and trail; kid role | fine, except: admin tools under prompt injection (fixed), unscoped API tokens (open) |
+| Authorization | admin-only routes and tools, IDOR on chats, sprigs, jobs, approvals; private sprigs in dashboard and trail; kid role | fine, except: admin tools under prompt injection (fixed), unscoped API tokens (fixed) |
 | CSRF and headers | `X-Thicket` header, no CORS, dashboard HMAC tokens; CSP, frame-ancestors, nosniff, Referrer-Policy | fine; HSTS added |
 | SSRF | `fetch_page`, web search, SearXNG, model and speech servers, attachments, Telegram files, OIDC, MCP HTTP and OAuth, calendars, avatars, imports | `fetch_page` well guarded; calendars and MCP OAuth discovery fixed |
 | Injection | SQL (all parameterised; dynamic parts are allowlisted columns); `html/template` in the dashboard; the web app's markdown; Telegram HTML escaping; Discord mentions (`AllowedMentions` users only) | markdown link rendering fixed |
@@ -122,14 +145,14 @@ provider seeing what it's sent.
   model server's address on `/health`; dashboard invites up to 30 days.
 - 39 standard-library advisories (go1.26.0) and one in
   gorilla/websocket.
+- API tokens had no scope, so the token an AI agent holds for
+  `thicket mcp` could answer approvals or run the household through
+  `/api/v2` directly. Tokens now have a kind (`cli`, `mcp`, `app`) the
+  server enforces; an agent's messages count as outside content, and the
+  changes it asks for are held for its person.
 
 ## Open
 
-- **API token scopes.** CLI, MCP and app tokens share one table with no
-  scope. `thicket mcp` asks the server not to let an agent answer
-  approvals, but that's a request field, so an agent holding the token
-  itself could call `/api/v2` directly. Tokens should carry a kind
-  (`cli`, `mcp`, `app`) that the server enforces.
 - **The sandbox's network.** It shares the compose network with Thicket
   and has unrestricted outbound access, so an approved command can reach
   Thicket's port, the Docker host and the LAN. Approval per command is

@@ -22,6 +22,7 @@ import (
 	"github.com/theshield2594/thicket/internal/backup"
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/channel/discord"
+	"github.com/theshield2594/thicket/internal/channel/matrix"
 	"github.com/theshield2594/thicket/internal/channel/telegram"
 	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/config"
@@ -42,27 +43,16 @@ Usage:
                                       (run it again to change something; --from-env doesn't ask)
   thicket check                       first-run check: say exactly what's missing
   thicket healthcheck                 exit 0 if the running server is healthy (for Docker)
-  thicket backup [-o FILE] [--include-key]
+  thicket backup [-o FILE] [--include-key] [--browser-profiles]
                                       back up everything: the database (safe while Thicket runs)
-                                      and every sprig's files ("export" is the old name)
+                                      and every sprig's files ("export" is the old name);
+                                      --browser-profiles adds the browser plugin's sealed profiles
   thicket restore FILE [--force]      restore a backup into the data directory (stop Thicket first)
   thicket settings [list]             every setting and its current value
   thicket settings set NAME [VALUE]   change one (no VALUE: back to the default), e.g.
                                       backup_dir /backups, backup_schedule "0 3 * * *", backup_keep 14
   thicket character list              list character files and any problems
   thicket character export ID [-o FILE]
-  thicket character import FILE|FOLDER [--from FORMAT] [--memories] [--yes]
-                                      bring in a character: a Thicket file, a character card
-                                      (.json/.png), an OpenClaw workspace, a Hermes Agent home,
-                                      or a Grok persona / instruction file (shown before it's written)
-  thicket export-sprig ID [-o FILE] [--skill ID]...
-                                      one shareable file for a sprig: character, routines, skills it
-                                      uses, avatar and voice tests (never memories or secrets)
-  thicket import-sprig FILE [--id ID] [--name NAME] [--user ID] [--yes]
-                                      add a sprig from a package (shown first; tools start at draft)
-  thicket sprig starter [ID...] [--kid USER] [--tier T] [--check-ins] [--yes]
-                                      list the starter sprigs (homework helper, reading buddy, meal
-                                      planner, bill tracker, chore chart), or add them (shown first)
   thicket web link [--user ID] [--ttl 24h]
                                       print a one-time sign-in link for the web app
                                       (default: the owner; on a fresh install it makes you the owner)
@@ -71,6 +61,7 @@ Usage:
   thicket skill import FILE           add a skill, or a new version of one with the same id
   thicket skill check FILE...         check skill files without importing them
   thicket skill starter [ID...|all]   list the example skills, or add them
+  thicket skill promote ID            move a sprig's own skill into the shared library
   thicket memory runs                 list recent automatic memory reviews
   thicket memory rollback RUN_ID      undo every change a memory review made
   thicket user list                   everyone, with their role and how they sign in
@@ -148,12 +139,6 @@ func main() {
 		err = restore(args)
 	case "character", "characters":
 		err = characterCmd(args)
-	case "export-sprig":
-		err = exportSprigCmd(loadConfig(), args, os.Stdout)
-	case "import-sprig":
-		err = importSprigCmd(loadConfig(), args, os.Stdin, os.Stdout)
-	case "sprig", "sprigs":
-		err = sprigCmd(loadConfig(), args, os.Stdin, os.Stdout)
 	case "memory":
 		err = memoryCmd(args)
 	case "skill", "skills":
@@ -248,13 +233,18 @@ func serve() error {
 	defer stop()
 	// Discord and Telegram start if their tokens are stored, and connect
 	// while Thicket runs when a token arrives in chat; without either,
-	// it's the web app alone.
+	// it's the web app alone. Matrix starts if THICKET_MATRIX_HOMESERVER is
+	// set and its access token is stored.
 	a, err := app.New(ctx, cfg, version, app.Options{NewChannel: func(name, token string, log *slog.Logger) channel.Channel {
 		switch name {
 		case "discord":
 			return discord.New(token, cfg.DiscordListenChannels, log)
 		case "telegram":
 			return telegram.New(token, cfg.TelegramListenChats, log)
+		case "matrix":
+			if cfg.MatrixOn() {
+				return matrix.New(cfg.MatrixHomeserver, token, cfg.MatrixListenRooms, log)
+			}
 		}
 		return nil
 	}})
@@ -324,14 +314,21 @@ func export(args []string) error {
 	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
 	out := fs.String("o", "", "output file (default thicket-backup-DATE.tar.gz)")
 	withKey := fs.Bool("include-key", false, "include secret.key so stored API keys survive the move (keep the file safe!)")
+	withProfiles := fs.Bool("browser-profiles", false, "include sprigs' browser profiles (logins), still encrypted, from the browser plugin")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 0 {
-		return errors.New("usage: thicket backup [-o FILE] [--include-key]")
+		return errors.New("usage: thicket backup [-o FILE] [--include-key] [--browser-profiles]")
 	}
 	cfg := loadConfig()
+	var profiles []backup.BrowserProfile
+	if *withProfiles {
+		if profiles, err = browserProfiles(context.Background(), cfg); err != nil {
+			return err
+		}
+	}
 	db, err := openStore(cfg)
 	if err != nil {
 		return err
@@ -345,7 +342,7 @@ func export(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := backup.Export(context.Background(), db, cfg.DataDir, cfg.CharactersDir, *withKey, f); err != nil {
+	if err := backup.ExportWith(context.Background(), db, cfg.DataDir, cfg.CharactersDir, *withKey, profiles, f); err != nil {
 		f.Close()
 		os.Remove(path)
 		return err
@@ -354,6 +351,9 @@ func export(args []string) error {
 		return err
 	}
 	fmt.Println("backed up to", path)
+	if *withProfiles {
+		fmt.Printf("included %d browser profile(s), still encrypted: they open only with this install's secret store, so restore them with the same key (THICKET_SECRET_KEY, secret.key or --include-key)\n", len(profiles))
+	}
 	if *withKey {
 		fmt.Println("WARNING: this file contains secret.key, which unlocks every stored API key and token. Keep it as safe as a password.")
 	}
@@ -397,7 +397,7 @@ func restore(args []string) error {
 
 func characterCmd(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: thicket character list|export|import")
+		return errors.New("usage: thicket character list|export")
 	}
 	cfg := loadConfig()
 	switch args[0] {
@@ -449,8 +449,6 @@ func characterCmd(args []string) error {
 		}
 		fmt.Println("exported", id, "to", path, "(memories are never included)")
 		return nil
-	case "import":
-		return characterImportCmd(cfg, args[1:], os.Stdin, os.Stdout)
 	}
 	return fmt.Errorf("unknown character command %q", args[0])
 }

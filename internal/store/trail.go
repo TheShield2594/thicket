@@ -16,7 +16,7 @@ import (
 const (
 	TrailLevel   = "level"   // a tool's permission level changed
 	TrailGrant   = "grant"   // a sprig's tool scopes changed
-	TrailEvent   = "event"   // a sprig put something on the calendar
+	TrailEvent   = "event"   // a sprig put something on the calendar (before the calendar was removed)
 	TrailRole    = "role"    // someone's household role changed
 	TrailSafety  = "safety"  // a safety alert went to a kid's parents
 	TrailUndo    = "undo"    // something above was undone
@@ -28,6 +28,9 @@ const (
 	TrailCap     = "cap"     // a sprig's own spend cap changed
 	TrailAction  = "action"  // a sprig did something at act level (an integration, a job)
 	TrailLimit   = "limit"   // a kid sprig stopped at a time limit
+	TrailSkill   = "skill"   // a sprig's own skill was moved to the shared library
+	TrailFloor   = "floor"   // a call had a level floor: it asked first whatever its level
+	TrailMail    = "mail"    // a sprig's address sent or received a message (never the body)
 )
 
 type TrailEntry struct {

@@ -102,7 +102,7 @@ func (e *Engine) undoNote(ctx context.Context, tool *Tool, args json.RawMessage)
 		return canUndoNote
 	}
 	switch {
-	case tool.Trailed: // calendar entries: undone from the trail
+	case tool.Trailed: // undone from the trail
 		return canUndoNote
 	case tool.Name == "schedule_job" || tool.Name == "create_webhook":
 		return canUndoNote

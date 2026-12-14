@@ -21,14 +21,18 @@ what happened.
   cut it off, put the `sandbox` service on an `internal: true` network
   that only Thicket shares, or remove the service.
 
+It is a [plugin](plugins.md): Thicket finds it at `THICKET_SANDBOX_URL`
+and shares a token with it through `THICKET_SANDBOX_TOKEN_FILE`, like
+any other.
+
 ## Using it
 
 The sandbox shows up as the `sandbox` integration. No sprig can use it
 until you say so:
 
-> Juni, give Pip the computer.
+> Patch, give Pip the computer.
 
-Juni grants `mcp:sandbox/*` and, because the sandbox runs commands,
+Patch grants `mcp:sandbox/*` and, because the sandbox runs commands,
 turns on the sprig's **exec** access (`set_sprig_access`): a sprig with
 the grant but without exec isn't offered the sandbox's tools at all.
 Only the sprig's owner can turn exec on (the person a private sprig
@@ -48,7 +52,7 @@ command leaves running in the background is stopped when it finishes.
 What comes back is treated as untrusted data, like any integration.
 
 Asking for every command gets old quickly. To let a sprig work on its
-own: "Juni, let Pip run commands without asking"
+own: "Patch, let Pip run commands without asking"
 (`set_tool_level(mcp_sandbox__run_command, act, sprig: pip)`). Only do
 that for a sprig you trust with an internet-connected machine: a web page
 or file it reads could try to talk it into something. See

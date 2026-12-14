@@ -133,7 +133,7 @@ space, and never inside a code block's fence), and from `SendIDs` return every i
 1. Store its token as a secret: add a name in `internal/secrets`
    (like `secrets.TelegramToken`) and a row in `chatApps`
    (`internal/agent/chatapps.go`) with where the token comes from, so
-   Juni can connect it in chat.
+   Patch can connect it in chat.
 2. Build it in `cmd/thicket/main.go`'s `NewChannel` switch and in the
    startup loop in `app.New`, next to Discord and Telegram.
 3. Add the token to the log redactor (`app.New` does this for stored
@@ -181,7 +181,7 @@ Nothing in Thicket changes.
    integration is then marked `exec`, and only sprigs whose owner turned
    exec on get it ([Sandboxing](mcp.md#sandboxing-files-and-commands)).
 4. Run it as its own container serving HTTP, and connect it in chat
-   ("Juni, connect http://my-server:3000/mcp") or under **Settings →
+   ("Patch, connect http://my-server:3000/mcp") or under **Settings →
    Connectors** in the web app. Tokens go through `request_secret`, never
    in the URL or the chat.
 5. Grant it to a sprig (`mcp:my-server/*`, or one tool at a time) and set

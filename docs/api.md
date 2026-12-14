@@ -23,6 +23,16 @@ thicket api-token list
 thicket api-token revoke 3
 ```
 
+Each token has a kind, which the server enforces:
+
+| Kind | Made by | Reaches |
+|---|---|---|
+| `cli` (the default) | `thicket api-token create NAME` | `/api/v1` and `/api/v2`, everything its person can do |
+| `mcp` | `thicket api-token create NAME --kind mcp` | `/api/v1` only: messages, sprigs, jobs, stop. It can't answer approvals (whatever the request says), pause, resume or undo, and what it asks a sprig to change is held in its person's inbox. For [`thicket mcp`](mcp-server.md). |
+| `app` | signing in to an app (`POST /api/v2/auth/login`) | `/api/v2` only. Ends when its person changes their password. |
+
+Tokens made before kinds existed are `cli`, or `app` if an app made them.
+
 ## From the command line
 
 The `ask`, `jobs` and `run-job` commands talk to the running Thicket, so
@@ -97,7 +107,7 @@ Refused requests get `403` and are recorded in the trail. See
 
 ### `POST /api/v1/trail/{id}/undo`
 
-Undoes one [trail](household.md#the-trail) entry as the token's user, by
+Undoes one [trail](operations.md#the-trail) entry as the token's user, by
 the same rules as the dashboard and "undo" in chat: `{"result": "Undone: …"}`,
 or `400` with why not. Command line: `thicket trail` lists the trail (from
 the database, so it works while Thicket is down) and
@@ -105,7 +115,7 @@ the database, so it works while Thicket is down) and
 
 ### `GET /api/v1/sprigs`
 
-`{"sprigs": [{"id": "juniper", "name": "Juni", "role": "…", "host": true}]}`
+`{"sprigs": [{"id": "juniper", "name": "Patch", "role": "…", "host": true}]}`
 
 ### `GET /api/v1/jobs`
 

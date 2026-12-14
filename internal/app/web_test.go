@@ -178,13 +178,10 @@ func TestWebApp(t *testing.T) {
 		t.Fatalf("Pip's reply is still in the chat: %+v", left)
 	}
 
-	// In the shared room, addressing by name still routes.
-	room := fmt.Sprintf("%d.all", owner.ID)
-	w.do("POST", "/api/chats/"+room+"/messages", map[string]string{"text": "Pip, are you there?"}, true)
-	waitFor(t, "room reply", func() bool {
-		msgs, _ = a.DB.WebMessages(ctx, room, 0, 10)
-		return len(msgs) == 2 && msgs[1].Character == "pip"
-	})
+	// There's no shared room any more.
+	if code, _ := w.do("GET", fmt.Sprintf("/api/chats/%d.all/messages", owner.ID), nil, false); code != http.StatusNotFound {
+		t.Fatalf("the old shared room: %d", code)
+	}
 
 	// Other people's chats and unknown sprigs are off limits.
 	for _, chat := range []string{fmt.Sprintf("%d.pip", owner.ID+1), fmt.Sprintf("%d.nobody", owner.ID), "garbage"} {

@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/theshield2594/thicket/internal/calendar"
 	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/llm"
 	"github.com/theshield2594/thicket/internal/store"
@@ -27,7 +26,6 @@ import (
 //     message is checked again right before it goes out (FlushHeld), since
 //     what was sent or held meanwhile wasn't in the history yet.
 //  2. Nothing is new: since the sprig last wrote to this person there is
-//     nothing on the calendar for the next day and nothing newly added,
 //     nothing due (follow-ups, open inbox items), no new memories, no other
 //     job results, and the message itself brings none (a due follow-up, a
 //     trigger's new items, outside sources a job read). Decided in code,
@@ -48,7 +46,7 @@ const (
 	// repeatAt is the word overlap (Jaccard) from which a draft counts as
 	// saying the same thing.
 	repeatAt = 0.7
-	// newsAhead is how far ahead the calendar and due follow-ups count as
+	// newsAhead is how far ahead due follow-ups count as
 	// something to tell the person.
 	newsAhead = 24 * time.Hour
 )
@@ -79,7 +77,7 @@ func (e *Engine) worthSaying(ctx context.Context, u *store.User, c *character.Ch
 	news := append(append([]string(nil), d.news...), found...)
 	if len(news) == 0 {
 		return "nothing new since " + c.DisplayName() + " last wrote (" + since.In(u.Location()).Format("Mon 2 Jan 15:04") +
-			"): nothing on the calendar, nothing due, no new memories or job results"
+			"): nothing due, no new memories or job results"
 	}
 	return e.judgeWorth(ctx, u, c, text, news, recent)
 }
@@ -116,7 +114,7 @@ func (e *Engine) heldRepeat(ctx context.Context, u *store.User, c *character.Cha
 
 // newsFor lists what changed for u that c could be telling them about
 // since c last wrote to them, which it returns too. Anything it can't
-// check counts as news, so a database or calendar hiccup never silences a
+// check counts as news, so a database hiccup never silences a
 // sprig.
 func (e *Engine) newsFor(ctx context.Context, u *store.User, c *character.Character, jobID int64) (news []string, since time.Time) {
 	since, err := e.DB.LastProactiveAt(ctx, u.ID, c.ID)
@@ -131,29 +129,6 @@ func (e *Engine) newsFor(ctx context.Context, u *store.User, c *character.Charac
 		if n > 0 {
 			news = append(news, fmt.Sprintf("%d %s", n, what))
 		}
-	}
-
-	// The calendar: what's coming up, and what sprigs newly put on it.
-	if !u.IsKid() {
-		n, errs, err := e.upcomingItems(ctx, u, now, now.Add(newsAhead))
-		switch {
-		case err != nil:
-			news = append(news, "couldn't read the calendar")
-		case len(errs) > 0:
-			news = append(news, "couldn't read "+strings.Join(errs, "; "))
-		}
-		note(n, "calendar items in the next day")
-	}
-	if evs, err := e.DB.SprigEventsFor(ctx, u.ID, now, now.AddDate(0, 0, 60)); err != nil {
-		news = append(news, "couldn't read sprig calendar entries")
-	} else {
-		added := 0
-		for _, ev := range evs {
-			if ev.CreatedAt.After(since) {
-				added++
-			}
-		}
-		note(added, "new calendar entries")
 	}
 
 	// Due things and new memories.
@@ -199,18 +174,6 @@ func (e *Engine) newsFor(ctx context.Context, u *store.User, c *character.Charac
 	return news, since
 }
 
-// upcomingItems counts what's on u's calendar between from and to: their
-// connected calendars and what sprigs put on it. errs names calendars
-// that couldn't be read.
-func (e *Engine) upcomingItems(ctx context.Context, u *store.User, from, to time.Time) (int, []string, error) {
-	if e.Calendar == nil {
-		evs, err := e.DB.SprigEventsFor(ctx, u.ID, from, to)
-		return len(evs), nil, err
-	}
-	items, errs, err := e.Calendar.View(ctx, u, from, to, calendar.Filter{Layers: map[string]bool{calendar.LayerEvents: true, calendar.LayerOutputs: true}})
-	return len(items), errs, err
-}
-
 // jobDraft is what a job run's output brings by itself: the new items a
 // trigger or webhook fired on, and outside sources the run read (which
 // only a model can judge). A standalone routine (a daily lesson, a poem,
@@ -231,9 +194,8 @@ func jobDraft(j *store.Job, t *turn) proactiveDraft {
 	}
 	var read []string
 	for _, src := range t.taintedBy {
-		// The calendar is checked by the gate itself; the event a job fired
-		// on is above.
-		if src == "calendar" || strings.HasPrefix(src, "webhook or event: ") {
+		// The event a job fired on is above.
+		if strings.HasPrefix(src, "webhook or event: ") {
 			continue
 		}
 		read = append(read, src)

@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,8 +21,8 @@ import (
 	"github.com/theshield2594/thicket/internal/auth"
 	"github.com/theshield2594/thicket/internal/avatar"
 	"github.com/theshield2594/thicket/internal/backup"
+	"github.com/theshield2594/thicket/internal/browser"
 	"github.com/theshield2594/thicket/internal/budget"
-	"github.com/theshield2594/thicket/internal/calendar"
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/config"
@@ -31,6 +30,7 @@ import (
 	"github.com/theshield2594/thicket/internal/llm"
 	"github.com/theshield2594/thicket/internal/mcp"
 	"github.com/theshield2594/thicket/internal/memory"
+	"github.com/theshield2594/thicket/internal/plugin"
 	"github.com/theshield2594/thicket/internal/scheduler"
 	"github.com/theshield2594/thicket/internal/secrets"
 	"github.com/theshield2594/thicket/internal/server"
@@ -57,17 +57,19 @@ type Options struct {
 }
 
 type App struct {
-	Cfg       *config.Config
-	Version   string
-	Log       *slog.Logger
-	DB        *store.Store
-	Secrets   *secrets.Store
-	Settings  *settings.Settings
-	Chars     *character.Registry
-	Guard     *budget.Guard
-	MCP       *mcp.Registry
+	Cfg      *config.Config
+	Version  string
+	Log      *slog.Logger
+	DB       *store.Store
+	Secrets  *secrets.Store
+	Settings *settings.Settings
+	Chars    *character.Registry
+	Guard    *budget.Guard
+	MCP      *mcp.Registry
+	// Plugins are the known optional containers (nil: the built-in list,
+	// plugin.Builtin; tests set their own before Run).
+	Plugins   *plugin.Registry
 	OAuth     *mcp.OAuth
-	Calendar  *calendar.Service
 	Engine    *agent.Engine
 	Reviewer  *memory.Reviewer
 	Scheduler *scheduler.Scheduler
@@ -87,8 +89,14 @@ type App struct {
 	live      map[string]*liveChan // the running ones, by name
 	startTok  map[string]string    // tokens of the apps built at startup
 	runCtx    context.Context      // set by Run
-	stopping  bool
-	wg        sync.WaitGroup
+	// offPlugins are plugins turned off whose integration couldn't be
+	// turned off in the database: not connected this run.
+	offPlugins map[string]bool
+	// browser is the browser plugin's admin API (plugins.go); nil when
+	// the plugin isn't configured.
+	browser  *browser.Client
+	stopping bool
+	wg       sync.WaitGroup
 }
 
 // goRun runs a background task that Run waits for. A crash is reported,
@@ -126,6 +134,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	// Chat tokens aren't stored secrets, but must never be logged either.
 	red.Add(cfg.DiscordToken)
 	red.Add(cfg.TelegramToken)
+	red.Add(cfg.MatrixToken)
 	out := opts.LogOut
 	if out == nil {
 		out = os.Stdout
@@ -167,11 +176,20 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	// still has them, were just stored).
 	cfg.DiscordToken = a.storedToken(ctx, secrets.DiscordToken, cfg.DiscordToken)
 	cfg.TelegramToken = a.storedToken(ctx, secrets.TelegramToken, cfg.TelegramToken)
+	cfg.MatrixToken = a.storedToken(ctx, secrets.MatrixToken, cfg.MatrixToken)
 	if opts.Channels != nil {
 		a.channels = opts.Channels(log)
 	}
 	if opts.NewChannel != nil {
-		for _, t := range []struct{ name, token string }{{"discord", cfg.DiscordToken}, {"telegram", cfg.TelegramToken}} {
+		type chatApp struct{ name, token string }
+		apps := []chatApp{{"discord", cfg.DiscordToken}, {"telegram", cfg.TelegramToken}}
+		// Matrix also needs its homeserver: without one it stays off.
+		if cfg.MatrixOn() {
+			apps = append(apps, chatApp{"matrix", cfg.MatrixToken})
+		} else if cfg.MatrixToken != "" {
+			log.Warn("a Matrix access token is stored, but THICKET_MATRIX_HOMESERVER isn't set, so Matrix is off")
+		}
+		for _, t := range apps {
 			if t.token == "" {
 				continue
 			}
@@ -182,6 +200,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 		}
 	}
 	a.Settings = settings.New(db, cfg)
+	a.decideLocalVoice(ctx) // before anyone is onboarded on a new install
 
 	a.Chars = character.NewRegistry(cfg.CharactersDir, db, log)
 	a.Settings.CharacterExists = func(id string) bool { _, ok := a.Chars.Get(id); return ok }
@@ -195,7 +214,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 		a.startErr("A character file has problems, so I skipped it: " + le.Error())
 	}
 	if _, ok := a.Chars.Host(); !ok {
-		return nil, errors.New("no host character could be loaded; fix or delete the files in " + cfg.CharactersDir + " (Juniper is recreated if juniper.md is missing)")
+		return nil, errors.New("no host character could be loaded; fix or delete the files in " + cfg.CharactersDir + " (the host, Patch, is recreated if juniper.md is missing)")
 	}
 
 	// The address and key are read per call: onboarding can switch to a
@@ -204,7 +223,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 		if llm.IsOpenRouter(base) {
 			return sec.Get(ctx, secrets.OpenRouterKey)
 		}
-		k, _ := sec.Get(ctx, secrets.ModelAPIKey) // most local servers need none
+		k, _ := sec.Get(ctx, secrets.ModelAPIKey) // a provider's key; most local servers need none
 		return k, nil
 	})
 	or.URL = func(ctx context.Context) string { return a.Settings.String(ctx, "model_url") }
@@ -218,6 +237,24 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	}
 
 	a.Engine = &agent.Engine{Cfg: cfg, DB: db, Chars: a.Chars, Settings: a.Settings, Secrets: sec, Log: log, KeyCheck: keyCheck}
+	// Each sprig's own skills (characters/<id>/skills/) are mirrored into
+	// the store now and after every reload; the folder is the source of truth.
+	for _, p := range a.Engine.SyncSprigSkills(ctx) {
+		a.startErr("A sprig's skill file has problems, so I skipped it: " + p.Error())
+	}
+	a.Chars.OnLoad(func() {
+		bg := context.WithoutCancel(ctx)
+		probs := a.Engine.SyncSprigSkills(bg)
+		if len(probs) == 0 {
+			return
+		}
+		// Not while a Load (maybe in someone's turn) waits on us.
+		go func() {
+			for _, p := range probs {
+				a.Engine.Notify(bg, "skillerr:"+p.Error(), time.Hour, "error", "I couldn't load a sprig's skill file: "+p.Error())
+			}
+		}()
+	})
 	if opts.NewChannel != nil {
 		a.Engine.ConnectChat = a.ConnectChat
 	}
@@ -239,18 +276,18 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 		OnAlert: func(ctx context.Context, al budget.Alert) {
 			a.Engine.Notify(ctx, al.Key, 31*24*time.Hour, al.Level, al.Message)
 		}}
-	// Spoken replies go to speech_url, or the model server when it's
-	// empty, with that server's key; the guard meters them.
-	a.Guard.Voice = &llm.SpeechClient{HTTP: &http.Client{}, Key: or.Key, URL: func(ctx context.Context) string {
-		if u := a.Settings.String(ctx, "speech_url"); u != "" {
-			return u
-		}
-		return a.Settings.String(ctx, "model_url")
-	}}
+	// Spoken replies go to speech_url, the voice plugin or the model
+	// server, and voice messages to transcribe_url, the voice plugin or
+	// OpenRouter (voice.go), each with that server's key; the guard
+	// meters them.
+	a.Guard.Voice = &llm.SpeechClient{HTTP: &http.Client{}, Key: a.voiceKey(or.Key), URL: a.speechURL}
+	a.Guard.Ears = &llm.TranscriptionClient{HTTP: &http.Client{}, Key: a.voiceKey(or.Key)}
 	a.Engine.LLM = a.Guard
 	a.Engine.Budget = a.Guard
 	a.Guard.Paused = a.Engine.Paused // the kill switch, under every model call
 	a.Engine.Speech = a.Guard
+	a.Engine.Transcriber = a.Guard
+	a.Engine.TranscribeURL = a.transcribeURL
 
 	a.MCP = mcp.NewRegistry(db, sec, log)
 	// Local (stdio) integrations run one process per sprig, in its own
@@ -273,18 +310,6 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.MCP.OAuth = a.OAuth
 	a.Engine.MCP = a.MCP
 	a.Engine.OAuth = a.OAuth
-	a.Calendar = &calendar.Service{DB: db, Secrets: sec, MCP: func(ctx context.Context, server, tool string, args json.RawMessage) (string, error) {
-		// Only a tool the integration lists as read-only is ever called.
-		res, err := a.MCP.CallReadOnly(ctx, server, tool, args)
-		if err != nil {
-			return "", err
-		}
-		if res.IsError {
-			return "", fmt.Errorf("%s → %s failed: %s", server, tool, sec.Redact(strings.Join(strings.Fields(res.Text), " ")))
-		}
-		return res.Text, nil
-	}}
-	a.Engine.Calendar = a.Calendar
 	a.Web = web.New(db, a.Chars, log)
 	a.Web.SecureCookies = strings.HasPrefix(cfg.PublicURL, "https://")
 	a.Web.TrustedProxies = cfg.TrustedProxies
@@ -296,17 +321,10 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.Web.Admin = a.Engine
 	a.Chars.OnLoad(a.Web.RosterChanged)
 	a.Web.Memories = a.Engine
+	a.Web.Lab = a.labStatus
 	a.Web.Digest = a.Engine
-	a.Web.Calendar = a.Calendar
 	a.Web.BaseURL = cfg.WebBaseURL()
 	a.Web.Joined = a.Engine.WebJoined
-	a.Web.MakeKidSprig = func(ctx context.Context, by *store.User, body json.RawMessage) (*character.Character, error) {
-		var spec agent.KidSprigSpec
-		if err := json.Unmarshal(body, &spec); err != nil {
-			return nil, fmt.Errorf("bad kid sprig: %v", err)
-		}
-		return a.Engine.CreateKidSprig(ctx, by, spec)
-	}
 	a.channels = append(a.channels, a.Web)
 	for _, ch := range a.channels {
 		a.Engine.AddChannel(ch)
@@ -324,7 +342,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.API = api.New(a.Engine, db, a.Scheduler, a.Chars, log)
 	a.Engine.AddChannel(a.API)
 	a.Dashboard = &dashboard.Dashboard{DB: db, Chars: a.Chars, Settings: a.Settings, Version: version, Log: log,
-		States: a.Engine.SprigStates, Decide: a.Engine.DecideApproval, RunDraft: a.Engine.RunDraft, Undo: a.Engine.UndoTrail,
+		States: a.Engine.SprigStates, Decide: a.Engine.DecideApproval, RunDraft: a.Engine.RunDraft, Dismiss: a.Engine.DismissInbox, Undo: a.Engine.UndoTrail,
 		Pause: func(ctx context.Context, u *store.User, sprig string, on bool) error {
 			if on {
 				return a.Engine.Pause(ctx, u, sprig, "from the dashboard")
@@ -339,6 +357,8 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 			}
 			return out
 		}}
+	a.setUpMail() // before the dashboard serves anything
+	a.setUpBrowser()
 
 	if !opts.NoHTTP {
 		a.HTTP = server.New(cfg.HTTPAddr, version, cfg.CharactersDir, a.health, server.Routes{
@@ -468,6 +488,9 @@ func (a *App) health(ctx context.Context) map[string]server.Check {
 	switch url := a.Settings.String(ctx, "model_url"); {
 	case a.Engine.ModelReady(ctx) && llm.IsOpenRouter(url):
 		out["model_key"] = server.Check{OK: true}
+	case a.Engine.ModelReady(ctx) && llm.IsHosted(url):
+		p, _ := llm.ProviderFor(url)
+		out["model_key"] = server.Check{OK: true, Detail: p.Name}
 	case a.Engine.ModelReady(ctx):
 		// /health needs no sign-in: the server's address isn't shown.
 		out["model_key"] = server.Check{OK: true, Detail: "local model server"}
@@ -500,7 +523,7 @@ func (a *App) health(ctx context.Context) map[string]server.Check {
 }
 
 func (a *App) webStatus(ctx context.Context, admin bool) web.Status {
-	st := web.Status{Channels: map[string]bool{}, ModelKey: a.Engine.ModelReady(ctx)}
+	st := web.Status{Channels: map[string]bool{}, ModelKey: a.Engine.ModelReady(ctx), Autofix: a.Settings.Bool(ctx, "homelab.autofix")}
 	for _, ch := range a.chanList() {
 		st.Channels[ch.Name()] = ch.Connected()
 	}
@@ -558,18 +581,29 @@ func (a *App) Run(parent context.Context) error {
 			}
 		})
 	}
-	if a.ensureSandbox(ctx) {
+	a.Engine.Plugins = a.plugins()
+	if a.ensurePlugins(ctx) {
 		a.keepExecGrants(ctx) // else next start: the sandbox may not be marked exec yet
 	}
 	goRun("mcp", func() {
 		defer close(mcpDone)
 		for name, err := range a.MCP.ConnectAll(ctx) {
-			if name == sandboxName && a.retrySandbox(ctx) == nil {
+			if a.isDefaultPlugin(name) || a.isKeptOff(name) {
+				continue // watchDefaultPlugins connects it, or quietly turns it off
+			}
+			if a.isPlugin(name) && a.retryPlugin(ctx, name) == nil {
 				continue // it was still starting
 			}
 			a.startErr(fmt.Sprintf("The %s integration didn't connect: %s", name, shortErr(err)))
 		}
 	})
+	goRun("plugins", func() { a.watchDefaultPlugins(ctx) })
+	if a.Engine.Mail != nil {
+		goRun("mail", func() { a.Engine.RunMail(ctx) })
+	}
+	if a.browser != nil {
+		goRun("browser", func() { a.pushRestoredProfiles(ctx) })
+	}
 	goRun("pause", func() { a.Engine.RunPauseWatch(ctx) })
 	goRun("approvals", func() { a.Engine.RunApprovalSweep(ctx) })
 	goRun("scheduler", func() { a.Scheduler.Run(ctx) })
@@ -639,6 +673,11 @@ func (a *App) reportStartup(ctx context.Context, mcpDone <-chan struct{}, interr
 	if len(errs) > 0 {
 		a.Engine.Notify(ctx, "startup:"+strings.Join(errs, "|"), 12*time.Hour, "error",
 			"I just woke up and found some problems:\n- "+strings.Join(errs, "\n- "))
+	}
+	if a.Chars.LegacyHostKept() {
+		a.Engine.Notify(ctx, "legacy-host-kept", 30*24*time.Hour, "info",
+			"Heads-up: Thicket is now a single homelab bot, Patch, but your host file (juniper.md) was edited by hand, so I kept it as it is. "+
+				"To switch, move juniper.md out of the characters folder and restart: Patch takes over with the same memories and routines. docs/homelab.md has more.")
 	}
 }
 

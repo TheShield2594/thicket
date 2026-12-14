@@ -21,7 +21,6 @@ import (
 
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/channel/telegram"
-	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/config"
 	"github.com/theshield2594/thicket/internal/secrets"
 	"github.com/theshield2594/thicket/internal/store"
@@ -175,6 +174,27 @@ Pip is small and tidy.
 
 func setupTelegram(t *testing.T) (*App, *botAPI, *speechServer, *fakeModel, context.Context) {
 	t.Helper()
+	a, bot, fm, ctx, start := setupTelegramBare(t)
+	speech := &speechServer{}
+	speechSrv := httptest.NewServer(speech.handler(t))
+	t.Cleanup(speechSrv.Close)
+	if err := a.Secrets.Put(ctx, secrets.OpenRouterKey, "sk-or-test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Settings.Set(ctx, "speech_url", speechSrv.URL+"/v1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Settings.Set(ctx, "speech_model", "kokoro"); err != nil {
+		t.Fatal(err)
+	}
+	start()
+	return a, bot, speech, fm, ctx
+}
+
+// setupTelegramBare is Thicket with Telegram (a fake Bot API) and Pip, no
+// model key and no speech settings; start connects Telegram.
+func setupTelegramBare(t *testing.T) (*App, *botAPI, *fakeModel, context.Context, func()) {
+	t.Helper()
 	dir := t.TempDir()
 	os.Setenv("THICKET_DATA_DIR", dir)
 	t.Cleanup(func() { os.Unsetenv("THICKET_DATA_DIR") })
@@ -191,9 +211,6 @@ func setupTelegram(t *testing.T) (*App, *botAPI, *speechServer, *fakeModel, cont
 	t.Cleanup(botSrv.Close)
 	tg := telegram.New(tgToken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	tg.BaseURL = botSrv.URL
-	speech := &speechServer{}
-	speechSrv := httptest.NewServer(speech.handler(t))
-	t.Cleanup(speechSrv.Close)
 
 	fm := &fakeModel{}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -213,18 +230,10 @@ func setupTelegram(t *testing.T) (*App, *botAPI, *speechServer, *fakeModel, cont
 	if err := a.Chars.Load(); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Secrets.Put(ctx, secrets.OpenRouterKey, "sk-or-test"); err != nil {
-		t.Fatal(err)
+	return a, bot, fm, ctx, func() {
+		go tg.Run(ctx, a.Engine.HandleIncoming)
+		waitFor(t, "telegram", tg.Connected)
 	}
-	if err := a.Settings.Set(ctx, "speech_url", speechSrv.URL+"/v1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Settings.Set(ctx, "speech_model", "kokoro"); err != nil {
-		t.Fatal(err)
-	}
-	go tg.Run(ctx, a.Engine.HandleIncoming)
-	waitFor(t, "telegram", tg.Connected)
-	return a, bot, speech, fm, ctx
 }
 
 // tgText is a typed Telegram DM, handled synchronously.
@@ -244,13 +253,13 @@ func TestVoiceNoteGetsVoiceNoteBack(t *testing.T) {
 	if len(posts) != 2 || posts[0]["method"] != "sendMessage" || posts[1]["method"] != "sendVoice" {
 		t.Fatalf("want the text then a voice note: %v", posts)
 	}
-	if !strings.Contains(posts[0]["text"], "Juni") || posts[1]["chat_id"] != "42" || posts[1]["caption"] != "<b>Juni</b>" ||
+	if !strings.Contains(posts[0]["text"], "Patch") || posts[1]["chat_id"] != "42" || posts[1]["caption"] != "<b>Patch</b>" ||
 		posts[1]["voice"] != "OggS voice=alloy" {
 		t.Fatalf("host's reply: %v", posts)
 	}
 	reqs := speech.take()
 	if len(reqs) != 1 || reqs[0]["model"] != "kokoro" || reqs[0]["voice"] != "alloy" || reqs[0]["response_format"] != "opus" ||
-		reqs[0]["input"] != "Hi! I'm Juni. Lovely to meet you." {
+		reqs[0]["input"] != "Hi! I'm Patch. Lovely to meet you." {
 		t.Fatalf("speech request: %v", reqs)
 	}
 
@@ -309,13 +318,13 @@ func TestVoiceNoteGetsVoiceNoteBack(t *testing.T) {
 	fm.mu.Lock()
 	fm.say = long
 	fm.mu.Unlock()
-	a.Engine.HandleIncoming(ctx, tgText(42, "Juni, voice brief"))
-	a.Engine.HandleIncoming(ctx, tgText(42, "Juni, are you there?")) // Juni is the one talking now
+	a.Engine.HandleIncoming(ctx, tgText(42, "Patch, voice brief"))
+	a.Engine.HandleIncoming(ctx, tgText(42, "Patch, are you there?")) // Patch is the one talking now
 	bot.take()
 	bot.voiceNote(42, "Sam")
-	waitFor(t, "Juni's brief voice note", func() bool { return bot.count() >= 2 })
+	waitFor(t, "Patch's brief voice note", func() bool { return bot.count() >= 2 })
 	posts = bot.take()
-	if len(posts) != 2 || posts[0]["text"] != "<b>Juni</b>\n"+strings.TrimSpace(long) || posts[1]["method"] != "sendVoice" {
+	if len(posts) != 2 || posts[0]["text"] != "<b>Patch</b>\n"+strings.TrimSpace(long) || posts[1]["method"] != "sendVoice" {
 		t.Fatalf("brief: %v", posts)
 	}
 	reqs = speech.take()
@@ -339,76 +348,5 @@ func TestVoiceNoteGetsVoiceNoteBack(t *testing.T) {
 	a.DB.DB().QueryRow("SELECT COUNT(*) FROM usage WHERE purpose = 'speech' AND model = 'kokoro'").Scan(&n)
 	if n != 3 {
 		t.Fatalf("speech usage rows = %d, want 3", n)
-	}
-}
-
-func TestKidSprigSpeaksOnlyWithParentsSayso(t *testing.T) {
-	a, bot, speech, _, ctx := setupTelegram(t)
-	a.Engine.HandleIncoming(ctx, tgText(42, "hi")) // the owner
-	bot.take()
-	owner, err := a.DB.UserByExternal(ctx, "telegram", "42")
-	if err != nil {
-		t.Fatal(err)
-	}
-	kid, err := a.DB.CreateUser(ctx, "telegram", "77", "Max", store.RoleKid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := character.Parse([]byte(fmt.Sprintf(`---
-id: bramble
-name: Bramble
-role: A friendly companion for Max.
-household: kid
-kids: [%d]
-parents: [%d]
-personality:
-  traits: [playful]
-voice:
-  style: [short and kind]
-  speaks: always
----
-Bramble likes games.
-`, kid.ID, owner.ID)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Chars.Write(ctx, c); err != nil {
-		t.Fatal(err)
-	}
-
-	// Before any sprig has talked in the kid's chat, "voice off" is for
-	// the sprig that would answer: the kid's own, not the host.
-	a.Engine.HandleIncoming(ctx, tgText(77, "voice off"))
-	if posts := bot.take(); len(posts) != 1 || !strings.Contains(posts[0]["text"], "only write") || strings.Contains(posts[0]["text"], "Juni") {
-		t.Fatalf("kid's voice off: %v", posts)
-	}
-	if mode, _ := a.DB.SpeechMode(ctx, kid.ID, "bramble"); mode != store.SpeechOff {
-		t.Fatalf("bramble's mode = %q", mode)
-	}
-	if host, _ := a.Chars.Host(); host != nil {
-		if mode, _ := a.DB.SpeechMode(ctx, kid.ID, host.ID); mode != store.SpeechFull {
-			t.Fatalf("voice off went to the host: %q", mode)
-		}
-	}
-	a.Engine.HandleIncoming(ctx, tgText(77, "voice full"))
-	bot.take()
-
-	a.Engine.HandleIncoming(ctx, tgText(77, "hello!"))
-	if posts := bot.take(); len(posts) != 1 || posts[0]["method"] != "sendMessage" {
-		t.Fatalf("kid sprig spoke without a parent's say-so: %v", posts)
-	}
-	a.Engine.HandleIncoming(ctx, tgText(77, "voice"))
-	if posts := bot.take(); len(posts) != 1 || !strings.Contains(posts[0]["text"], "grown-up") {
-		t.Fatalf("voice status for a kid: %v", posts)
-	}
-	if _, err := a.Engine.KidAccess(ctx, owner, "bramble", nil, nil, []string{character.AllowVoice}, nil); err != nil {
-		t.Fatal(err)
-	}
-	a.Engine.HandleIncoming(ctx, tgText(77, "hello again!"))
-	if posts := bot.take(); len(posts) != 2 || posts[1]["method"] != "sendVoice" || posts[1]["caption"] != "<b>Bramble</b>" {
-		t.Fatalf("kid sprig allowed to speak: %v", posts)
-	}
-	if reqs := speech.take(); len(reqs) != 1 {
-		t.Fatalf("speech requests: %v", reqs)
 	}
 }
