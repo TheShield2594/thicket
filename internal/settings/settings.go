@@ -43,6 +43,7 @@ var Known = []Key{
 	{"web_search", "how sprigs with the web scope search: auto, openrouter (OpenRouter's web search, about $0.02 a search), searxng (your own SearXNG at search_url), or off", "choice"},
 	{"search_url", "address of your SearXNG instance, e.g. http://192.168.1.20:8888", "url"},
 	{"document_chars", "how much of a PDF's text is kept for follow-up questions, in characters (0 = none, at most 100000); it's re-sent with every later reply in the conversation", "int"},
+	{"image_turns", "how many of the most recent messages an image is re-sent with, so follow-up questions can still see it (0 = never, at most 20; only the newest image counts)", "int"},
 	{"transcribe_model", "model that transcribes voice messages; it must accept audio (OpenRouter model id). With transcribe_url set, the model name sent there if you changed it (else whisper-1)", "string"},
 	{"transcribe_url", "where voice messages are transcribed: empty = the voice plugin when it's running and local_voice is on, else OpenRouter with transcribe_model; or a local OpenAI-compatible speech-to-text server such as http://192.168.1.20:7071/v1 (whisper.cpp)", "url"},
 	{"local_voice", "use the voice plugin (docker compose --profile voice: whisper.cpp and Piper) for voice messages and spoken replies while it's running and transcribe_url or speech_url is empty (true/false; on for new installs, off for ones upgraded from before it existed)", "bool"},
@@ -79,7 +80,7 @@ var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month 
 func BackupSchedule(spec string) (cron.Schedule, error) { return cronParser.Parse(spec) }
 
 // intMax caps "int" settings that have an upper limit.
-var intMax = map[string]int{"document_chars": 100000, "backup_keep": 365}
+var intMax = map[string]int{"document_chars": 100000, "image_turns": 20, "backup_keep": 365}
 
 // choices lists the allowed values of "choice" settings.
 var choices = map[string][]string{
@@ -135,6 +136,7 @@ func (s *Settings) defaults() map[string]string {
 		"search_url":                          s.cfg.SearchURL,
 		"history_tokens":                      "0",
 		"document_chars":                      "20000",
+		"image_turns":                         "4",
 		"model_url":                           s.cfg.ModelURL,
 		"timezone":                            "",
 		"backup_dir":                          "",

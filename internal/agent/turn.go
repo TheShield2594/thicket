@@ -287,6 +287,9 @@ func (e *Engine) buildMessages(ctx context.Context, t *turn, event string) ([]ll
 		msgs = append(msgs, llm.Message{Role: "user", Content: pinned})
 		t.mix.HistoryChars += len(pinned)
 	}
+	// The newest image the user sent recently goes back with the message
+	// it came with, so follow-up questions can still see it (image_turns).
+	resentImg, resentAt := e.recentImage(ctx, t, history)
 	for i, h := range history {
 		// The message this turn answers, tracked by id: a notice added to
 		// the conversation mid-turn mustn't take its media or its room.
@@ -303,7 +306,7 @@ func (e *Engine) buildMessages(ctx context.Context, t *turn, event string) ([]ll
 				limit = min(limit, max(t.budgetChars, minHistoryChars))
 			}
 		}
-		if len(content) > limit && h.Role != "document" { // documents are capped when stored
+		if len(content) > limit && h.Role != "document" && h.Role != "image" { // documents and images are capped when stored
 			cut := limit
 			for cut > 0 && !utf8.RuneStart(content[cut]) {
 				cut--
@@ -320,6 +323,11 @@ func (e *Engine) buildMessages(ctx context.Context, t *turn, event string) ([]ll
 				m.Images, m.Files = t.images, t.pdfs
 				m.Content += t.localText
 			}
+			if resentAt != 0 && h.ID == resentAt {
+				// The newest kept image goes back with the
+				// message it came with.
+				m.Images = append(m.Images, resentImg)
+			}
 			msgs = append(msgs, m)
 		case h.Role == "assistant" && h.Character == t.char.ID:
 			msgs = append(msgs, llm.Message{Role: "assistant", Content: content})
@@ -327,6 +335,11 @@ func (e *Engine) buildMessages(ctx context.Context, t *turn, event string) ([]ll
 			msgs = append(msgs, llm.Message{Role: "user", Content: fmt.Sprintf("[%s said to the user]: %s", e.charName(h.Character), content)})
 		case h.Role == "document":
 			msgs = append(msgs, llm.Message{Role: "user", Content: documentMessage(h.Content)})
+		case h.Role == "image":
+			// A kept image's marker row. Nothing to say for itself: the
+			// message it came with already notes the image, and while it's
+			// recent its bytes ride along again (resentImg).
+			continue
 		case h.Role == "event":
 			msgs = append(msgs, llm.Message{Role: "user", Content: "[Thicket event] " + content})
 		default:
