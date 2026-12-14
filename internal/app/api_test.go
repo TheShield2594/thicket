@@ -77,7 +77,7 @@ func TestAPIMessages(t *testing.T) {
 	}
 
 	r := apiCall(t, srv, token, "POST", "/api/v1/messages", map[string]string{"text": "hello there"})
-	if r.Code != 200 || r.Conv != "default" || len(r.Replies) != 1 || r.Replies[0].SprigID != "juniper" || !strings.Contains(r.Replies[0].Text, "Juni") {
+	if r.Code != 200 || r.Conv != "default" || len(r.Replies) != 1 || r.Replies[0].SprigID != "juniper" || !strings.Contains(r.Replies[0].Text, "Patch") {
 		t.Fatalf("reply: %+v", r)
 	}
 	// Replies come back over HTTP, not through a chat app, and the user's
