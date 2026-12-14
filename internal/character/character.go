@@ -110,10 +110,10 @@ type Initiative struct {
 	DailyMessages int `yaml:"daily_messages,omitempty"`
 	// Check-in presets: the sprig reaches out on its own.
 	// MorningBrief is a time ("07:30", in each person's timezone) for a
-	// short brief of today's calendar and anything due; "" is off.
+	// short brief of anything due; "" is off.
 	MorningBrief string `yaml:"morning_brief,omitempty"`
-	// EventReminders is how many minutes before a calendar event the
-	// sprig gives a heads-up, once per event; 0 is off.
+	// EventReminders is from when Thicket had a calendar: still read, so
+	// older character files load, but nothing uses it.
 	EventReminders int `yaml:"event_reminders,omitempty"`
 	// DueReminders: a reminder when something noted as due (a follow-up
 	// memory with a due time, "the bill is due Friday") is coming up.

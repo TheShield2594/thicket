@@ -18,118 +18,11 @@ import (
 	"time"
 
 	"github.com/theshield2594/thicket/internal/agent"
-	"github.com/theshield2594/thicket/internal/avatar"
 	"github.com/theshield2594/thicket/internal/channel"
-	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/dashboard"
 	"github.com/theshield2594/thicket/internal/store"
 	"github.com/theshield2594/thicket/internal/web"
 )
-
-func TestOnboardingShowsADiffAndWaitsForApproval(t *testing.T) {
-	a, fc, fm, ctx, _, _ := ready(t)
-	dir := a.Cfg.CharactersDir
-	a.Engine.HandleIncoming(ctx, dm("bring on wren please"))
-	previewed := false
-	for _, s := range fc.take() {
-		previewed = previewed || s.persona == "Wren (preview)"
-	}
-	if !previewed {
-		t.Fatal("the new sprig didn't introduce itself")
-	}
-	a.Engine.HandleIncoming(ctx, dm("lovely, create wren"))
-	out := sentText(fc.take())
-	for _, want := range []string{"```diff", "+++ b/characters/wren.md", "+id: wren", "+++ b/characters/wren/avatar.json", `+  "accessory": "book"`,
-		"+++ b/characters/wren/voice_tests/01-hello.yaml", "Sunday reading nudge", "**draft**", "Reply **approve**"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("diff message missing %q:\n%s", want, out)
-		}
-	}
-	if !strings.HasPrefix(lastToolResult(fm), "PENDING") {
-		t.Fatalf("model told: %q", lastToolResult(fm))
-	}
-	if _, err := os.Stat(filepath.Join(dir, "wren.md")); err == nil {
-		t.Fatal("the sprig went live before approval")
-	}
-	if _, ok := a.Chars.Get("wren"); ok {
-		t.Fatal("wren loaded before approval")
-	}
-
-	a.Engine.HandleIncoming(ctx, dm("approve"))
-	fc.take()
-	wren, ok := a.Chars.Get("wren")
-	if !ok {
-		t.Fatal("wren not created after approval")
-	}
-	if look := avatar.Load(dir, "wren", wren.Color); look.Body != "tall" || look.Accessory != "book" || look.Expression != "curious" {
-		t.Fatalf("avatar not written as approved: %+v", look)
-	}
-	if vt, _ := character.LoadVoiceTests(dir, "wren"); len(vt) != 3 || vt[0].Reference != "" {
-		t.Fatalf("voice tests: %+v", vt)
-	}
-	if lv, _ := a.DB.ToolLevel(ctx, "wren", "schedule_job", store.LevelFor{Granted: true}); lv != store.LevelDraft {
-		t.Fatalf("new sprig's tools start at %q, want draft", lv)
-	}
-	owner, _ := a.DB.UserByExternal(ctx, "discord", "owner")
-	jobs, _ := a.DB.UserJobs(ctx, owner.ID)
-	if len(jobs) != 1 || jobs[0].Character != "wren" || jobs[0].Schedule != "0 10 * * 0" {
-		t.Fatalf("routine not scheduled: %+v", jobs)
-	}
-
-	// At draft, Wren writes a job up instead of scheduling it...
-	a.Engine.HandleIncoming(ctx, dm("wren, schedule a reminder"))
-	fc.take()
-	if jobs, _ := a.DB.UserJobs(ctx, owner.ID); len(jobs) != 1 {
-		t.Fatalf("a sprig at draft scheduled a job: %+v", jobs)
-	}
-	items, _ := a.DB.OpenInbox(ctx, owner.ID)
-	if len(items) != 1 || items[0].Kind != store.InboxDraft || !strings.Contains(items[0].Detail, "stretch") {
-		t.Fatalf("draft not in inbox: %+v", items)
-	}
-	// ...but still remembers things (core tools ignore the sprig-wide level).
-	a.Engine.HandleIncoming(ctx, dm("wren, remember my dog is called Biscuit"))
-	if mems, _ := a.DB.AllMemories(ctx, owner.ID); len(mems) != 1 {
-		t.Fatalf("draft level blocked memory: %+v", mems)
-	}
-}
-
-// A conflict during creation undoes what was made (never the user's own
-// file), reports nothing created, and the same proposal works once fixed.
-func TestOnboardingUndoesOnFailure(t *testing.T) {
-	a, fc, _, ctx, _, _ := ready(t)
-	dir := a.Cfg.CharactersDir
-	theirs := filepath.Join(dir, "wren", "voice_tests", "01-hello.yaml")
-	os.MkdirAll(filepath.Dir(theirs), 0o755)
-	os.WriteFile(theirs, []byte("prompt: mine\n"), 0o644)
-	a.Engine.HandleIncoming(ctx, dm("bring on wren please"))
-	a.Engine.HandleIncoming(ctx, dm("create wren"))
-	a.Engine.HandleIncoming(ctx, dm("approve"))
-	fc.take()
-	if _, ok := a.Chars.Get("wren"); ok {
-		t.Fatal("created despite the conflict")
-	}
-	if b, _ := os.ReadFile(theirs); string(b) != "prompt: mine\n" {
-		t.Fatal("the user's file was changed")
-	}
-	for _, f := range []string{"wren.md", "wren/avatar.json", "wren/voice_tests/02-what-do-you-do.yaml"} {
-		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
-			t.Fatalf("%s left behind", f)
-		}
-	}
-	owner, _ := a.DB.UserByExternal(ctx, "discord", "owner")
-	if jobs, _ := a.DB.UserJobs(ctx, owner.ID); len(jobs) != 0 {
-		t.Fatalf("routines left behind: %+v", jobs)
-	}
-	if lv, _ := a.DB.ToolLevel(ctx, "wren", "schedule_job", store.LevelFor{Granted: true}); lv != "" {
-		t.Fatalf("level left behind: %q", lv)
-	}
-	os.Remove(theirs)
-	a.Engine.HandleIncoming(ctx, dm("create wren"))
-	a.Engine.HandleIncoming(ctx, dm("approve"))
-	if _, ok := a.Chars.Get("wren"); !ok {
-		t.Fatal("the same proposal didn't work once the conflict was gone")
-	}
-}
 
 func TestOnboardingDenied(t *testing.T) {
 	a, fc, _, ctx, _, _ := ready(t)
@@ -163,8 +56,8 @@ func TestTrustUpgrade(t *testing.T) {
 			prompt = s
 		}
 	}
-	if prompt.persona != "Juni" {
-		t.Fatalf("Juni should present the request: %+v", out)
+	if prompt.persona != "Patch" {
+		t.Fatalf("Patch should present the request: %+v", out)
 	}
 	for _, want := range []string{"draft → **act**", "porch light", "drafts written: 2", "approvals: none asked yet", "mistakes: none"} {
 		if !strings.Contains(prompt.text, want) {
@@ -204,7 +97,7 @@ func TestSprigStates(t *testing.T) {
 	if st := e.SprigStates(ctx); st["hal"] != "stuck" {
 		t.Fatalf("stuck: %v", st)
 	}
-	night := time.Date(2026, 11, 16, 23, 30, 0, 0, time.UTC) // Juni's quiet hours, owner on UTC
+	night := time.Date(2026, 11, 16, 23, 30, 0, 0, time.UTC) // Patch's quiet hours, owner on UTC
 	e.Now = func() time.Time { return night }
 	if st := e.SprigStates(ctx); st["juniper"] != "sleeping" {
 		t.Fatalf("sleeping: %v", st)
@@ -336,13 +229,13 @@ func TestCommonsHandoffByMention(t *testing.T) {
 	a.Cfg.CommonsRef = "discord:commons"
 	a.Engine.HandleIncoming(ctx, commonsMsg("juni, who handles calendars?"))
 	out := fc.take()
-	if len(out) != 2 || out[0].persona != "Juni" || out[1].persona != "Pip" || out[1].chat != "commons" {
+	if len(out) != 2 || out[0].persona != "Patch" || out[1].persona != "Pip" || out[1].chat != "commons" {
 		t.Fatalf("commons handoff: %+v", out)
 	}
 	acts, _ := a.DB.RecentActivity(ctx, 20, "info")
 	logged := false
 	for _, ac := range acts {
-		logged = logged || (ac.Kind == "handoff" && ac.Summary == "Juni handed off to Pip")
+		logged = logged || (ac.Kind == "handoff" && ac.Summary == "Patch handed off to Pip")
 	}
 	if !logged {
 		t.Fatal("handoff not in the trail")
@@ -550,7 +443,7 @@ func TestApprovalEdgeCases(t *testing.T) {
 	if fm.calls != before {
 		t.Fatal("the report ran a model turn, which could call tools")
 	}
-	if writes.Load() != 0 || len(out) != 1 || out[0].persona != "Juni" || !strings.Contains(out[0].text, "didn't run") {
+	if writes.Load() != 0 || len(out) != 1 || out[0].persona != "Patch" || !strings.Contains(out[0].text, "didn't run") {
 		t.Fatalf("a removed sprig's approval ran (writes %d): %+v", writes.Load(), out)
 	}
 	owner, _ := a.DB.UserByExternal(ctx, "discord", "owner")

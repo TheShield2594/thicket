@@ -206,7 +206,7 @@ func TestTelegramVoiceNoteWithLocalVoiceAndNoOpenRouter(t *testing.T) {
 	if len(stt) != 1 || stt[0]["file"] != "OggS fake opus" || stt[0]["filename"] != "voice.ogg" || stt[0]["model"] != "whisper-1" {
 		t.Fatalf("transcription request: %v", stt)
 	}
-	if len(speech) != 1 || speech[0]["response_format"] != "opus" || speech[0]["input"] != "Hi! I'm Juni. Lovely to meet you." {
+	if len(speech) != 1 || speech[0]["response_format"] != "opus" || speech[0]["input"] != "Hi! I'm Patch. Lovely to meet you." {
 		t.Fatalf("speech request: %v", speech)
 	}
 	if got := lastUserContent(fm); !strings.Contains(got, "transcribed:]\nGood morning, how are you?") {

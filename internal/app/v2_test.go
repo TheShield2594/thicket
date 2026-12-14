@@ -97,7 +97,7 @@ func TestAppAPIv2(t *testing.T) {
 	}
 
 	// Kid boundaries over the API.
-	for _, p := range []string{"/api/v2/calendar", "/api/v2/calendars", "/api/v2/household", "/api/v2/trail", "/api/v2/kid-sprigs/bramble/chats"} {
+	for _, p := range []string{"/api/v2/household", "/api/v2/trail"} {
 		if code, _ := kid.call("GET", p, nil); code != 403 {
 			t.Errorf("kid GET %s: %d", p, code)
 		}
@@ -105,17 +105,11 @@ func TestAppAPIv2(t *testing.T) {
 	if code, _ := kid.call("PATCH", fmt.Sprintf("/api/v2/household/members/%d", h.kid.ID), map[string]string{"role": "admin"}); code != 400 {
 		t.Fatalf("kid made themselves admin: %d", code)
 	}
-	if code, _ := kid.call("PATCH", "/api/v2/kid-sprigs/bramble/access", map[string]any{"add_allow": []string{"calendar"}}); code != 400 {
-		t.Fatalf("kid widened their own sprig: %d", code)
-	}
-
-	// Parents read kid chats; other adults don't.
-	h.kidSays("hello bramble")
-	if code, out := owner.call("GET", "/api/v2/kid-sprigs/bramble/chats", nil); code != 200 || len(out["messages"].([]any)) == 0 {
-		t.Fatalf("parent reading kid chats: %d %v", code, out)
-	}
-	if code, _ := kim.call("GET", "/api/v2/kid-sprigs/bramble/chats", nil); code != 403 {
-		t.Fatalf("non-parent read kid chats: %d", code)
+	// The calendar and kid sprig screens are gone.
+	for _, p := range []string{"/api/v2/calendar", "/api/v2/kid-sprigs/bramble/chats"} {
+		if code, _ := owner.call("GET", p, nil); code != 404 {
+			t.Errorf("owner GET %s: %d", p, code)
+		}
 	}
 
 	// Chat and approvals: the same threads as the web app.
@@ -143,11 +137,14 @@ func TestAppAPIv2(t *testing.T) {
 		t.Fatalf("history: %d %v", code, out)
 	}
 
-	// Household admin: invites, roles (in the trail, undoable), kid sprigs, levels.
-	if code, _ := kim.call("POST", "/api/v2/household/invites", map[string]string{"name": "Ana", "role": "kid"}); code != 403 {
+	// Admin: invites, roles (in the trail, undoable), levels.
+	if code, _ := kim.call("POST", "/api/v2/household/invites", map[string]string{"name": "Ana", "role": "member"}); code != 403 {
 		t.Fatalf("member invited someone: %d", code)
 	}
-	if code, out := owner.call("POST", "/api/v2/household/invites", map[string]string{"name": "Ana", "role": "kid"}); code != 201 || !strings.Contains(out["invite_url"].(string), "/invite#") {
+	if code, _ := owner.call("POST", "/api/v2/household/invites", map[string]string{"name": "Ana", "role": "kid"}); code != 400 {
+		t.Fatalf("kid invite: %d", code)
+	}
+	if code, out := owner.call("POST", "/api/v2/household/invites", map[string]string{"name": "Ana", "role": "member"}); code != 201 || !strings.Contains(out["invite_url"].(string), "/invite#") {
 		t.Fatalf("invite: %d %v", code, out)
 	}
 	if code, _ := owner.call("PATCH", fmt.Sprintf("/api/v2/household/members/%d", h.owner.ID), map[string]string{"role": "member"}); code != 400 {
@@ -167,24 +164,12 @@ func TestAppAPIv2(t *testing.T) {
 	if u, _ := a.DB.UserByID(ctx, h.kim.ID); u.Role != store.RoleMember {
 		t.Fatalf("role after undo: %s", u.Role)
 	}
-	spec := map[string]any{"id": "pebble", "name": "Pebble", "role": "A homework buddy.", "kids": []int64{h.kid.ID}, "parents": []int64{h.kim.ID}}
-	if code, _ := kim.call("POST", "/api/v2/kid-sprigs", spec); code != 400 {
-		t.Fatalf("member created a kid sprig: %d", code)
-	}
-	if code, _ := owner.call("POST", "/api/v2/kid-sprigs", map[string]any{"id": "pebble", "name": "Pebble", "role": "x", "kids": []int64{h.kim.ID}, "parents": []int64{h.owner.ID}}); code != 400 {
-		t.Fatalf("an adult was made a kid sprig's kid: %d", code)
-	}
-	if code, out := owner.call("POST", "/api/v2/kid-sprigs", spec); code != 201 {
-		t.Fatalf("create kid sprig: %d %v", code, out)
-	}
-	if code, out := kim.call("PATCH", "/api/v2/kid-sprigs/pebble/access", map[string]any{"add_tools": []string{"web"}}); code != 200 || fmt.Sprint(out["tools"]) != "[web]" {
-		t.Fatalf("parent approving a tool: %d %v", code, out)
+	// Nobody can be made a kid any more.
+	if code, _ := owner.call("PATCH", fmt.Sprintf("/api/v2/household/members/%d", h.kim.ID), map[string]string{"role": "kid"}); code != 400 {
+		t.Fatalf("made someone a kid: %d", code)
 	}
 	if code, _ := kim.call("PUT", "/api/v2/levels", map[string]string{"sprig": "hal", "tool": "mcp_ha__turn_on", "level": "act"}); code != 400 {
 		t.Fatalf("member changed a level: %d", code)
-	}
-	if code, _ := owner.call("PUT", "/api/v2/levels", map[string]string{"sprig": "pebble", "tool": "web_search", "level": "act"}); code != 400 {
-		t.Fatalf("kid sprig raised to act: %d", code)
 	}
 
 	// Signing out revokes the token.

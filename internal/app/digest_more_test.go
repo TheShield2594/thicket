@@ -11,7 +11,7 @@ import (
 	"github.com/theshield2594/thicket/internal/store"
 )
 
-// A digest due inside the host's quiet hours (Juni's are 22:00-08:00) is
+// A digest due inside the host's quiet hours (Patch's are 22:00-08:00) is
 // held until they end, then sent once, still within its window.
 func TestWeeklyDigestWaitsOutQuietHours(t *testing.T) {
 	h := setupHousehold(t)

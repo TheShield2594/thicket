@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/theshield2594/thicket/internal/app"
+	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/config"
+	"github.com/theshield2594/thicket/internal/secrets"
 	"github.com/theshield2594/thicket/internal/store"
 )
 
@@ -110,4 +113,18 @@ func printPauses(ctx context.Context, cfg *config.Config, db *store.Store, out i
 		fmt.Fprintf(out, "paused  %-20s since %s  %s\n", label, p.PausedAt.Local().Format("2006-01-02 15:04"), p.Reason)
 	}
 	return nil
+}
+
+func loadRegistry(cfg *config.Config, db *store.Store) *character.Registry {
+	reg := character.NewRegistry(cfg.CharactersDir, db, app.NewLogger("error", io.Discard, secrets.NewRedactor()))
+	_ = reg.Load()
+	return reg
+}
+
+func findSprigFile(cfg *config.Config, db *store.Store, name string) (*character.Character, bool) {
+	reg := loadRegistry(cfg, db)
+	if c, ok := reg.Get(name); ok {
+		return c, true
+	}
+	return reg.FindByName(name)
 }
