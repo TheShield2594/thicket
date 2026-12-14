@@ -237,7 +237,7 @@ func TestHeartbeatToTaskHandoff(t *testing.T) {
 	if len(runs) == 0 || runs[0].Status != "ok" {
 		t.Fatalf("job didn't run: %+v", runs)
 	}
-	if out := fc.take(); len(out) == 0 || out[len(out)-1].persona != "Juni" {
+	if out := fc.take(); len(out) == 0 || out[len(out)-1].persona != "Patch" {
 		t.Fatalf("job result not delivered: %+v", out)
 	}
 	a.Engine.HandleIncoming(ctx, dm("how are you?"))
@@ -305,7 +305,7 @@ func TestFailuresAreDeadLettered(t *testing.T) {
 		t.Fatalf("inbox: %+v", items)
 	}
 
-	// Juni can show it.
+	// Patch can show it.
 	a.Engine.HandleIncoming(ctx, dm("what needs me?"))
 	var listed string
 	for _, r := range fm.reqs {
@@ -409,13 +409,13 @@ func TestMemoryRememberListForget(t *testing.T) {
 	}
 }
 
-// Juni ships with five voice tests; a replay in voice passes and a drifted
+// Patch ships with five voice tests; a replay in voice passes and a drifted
 // one is caught, with the never-say list checked in code.
 func TestVoiceTests(t *testing.T) {
 	a, _, fm, ctx, _, _ := ready(t)
 	tests, err := character.LoadVoiceTests(a.Chars.Dir(), "juniper")
 	if err != nil || len(tests) != 5 {
-		t.Fatalf("Juni's voice tests: %d %v", len(tests), err)
+		t.Fatalf("Patch's voice tests: %d %v", len(tests), err)
 	}
 	for _, vt := range tests {
 		if vt.Reference == "" || vt.Notes == "" {

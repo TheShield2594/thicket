@@ -116,7 +116,7 @@ func TestPauseStopsAJobAndHoldsAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Engine.HandleIncoming(ctx, dm("hello again"))
-	if out := sentText(fc.take()); strings.Contains(out, "paused") || !strings.Contains(out, "Juni") {
+	if out := sentText(fc.take()); strings.Contains(out, "paused") || !strings.Contains(out, "Patch") {
 		t.Fatalf("after resume:\n%s", out)
 	}
 	trail, _ := b.DB.Trail(ctx, 0, 20)
@@ -144,12 +144,12 @@ func TestPauseStopsAReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(t, done)
-	if out := texts(fc.take()); !strings.Contains(out, "Juni is paused, so I've stopped") {
+	if out := texts(fc.take()); !strings.Contains(out, "Patch is paused, so I've stopped") {
 		t.Fatalf("reply stopped by a pause:\n%s", out)
 	}
-	// Only Juni is paused: messages to her get the short answer.
+	// Only Patch is paused: messages to her get the short answer.
 	a.Engine.HandleIncoming(ctx, dm("are you there"))
-	if out := texts(fc.take()); !strings.Contains(out, "Juni is paused") {
+	if out := texts(fc.take()); !strings.Contains(out, "Patch is paused") {
 		t.Fatalf("message to a paused sprig:\n%s", out)
 	}
 	if err := a.Engine.Resume(ctx, owner, "juniper", "test"); err != nil {

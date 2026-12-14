@@ -330,12 +330,12 @@ func (s *Setup) Owner(ctx context.Context, who string) (string, error) {
 	if has, err := s.DB.HasOwner(ctx); err != nil {
 		return "", err
 	} else if has {
-		return "", errors.New("this Thicket already has an owner; they can link another chat app by asking Juni for a link code")
+		return "", errors.New("this Thicket already has an owner; they can link another chat app by asking Patch for a link code")
 	}
 	if _, err := s.DB.CreateUser(ctx, app, id, "", store.RoleOwner); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("owner: %s:%s (Juni will greet them on their first message)", app, id), nil
+	return fmt.Sprintf("owner: %s:%s (Patch will greet them on their first message)", app, id), nil
 }
 
 // State is what's configured now, for showing before asking. Secrets are

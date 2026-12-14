@@ -107,7 +107,7 @@ Refused requests get `403` and are recorded in the trail. See
 
 ### `POST /api/v1/trail/{id}/undo`
 
-Undoes one [trail](household.md#the-trail) entry as the token's user, by
+Undoes one [trail](operations.md#the-trail) entry as the token's user, by
 the same rules as the dashboard and "undo" in chat: `{"result": "Undone: …"}`,
 or `400` with why not. Command line: `thicket trail` lists the trail (from
 the database, so it works while Thicket is down) and
@@ -115,7 +115,7 @@ the database, so it works while Thicket is down) and
 
 ### `GET /api/v1/sprigs`
 
-`{"sprigs": [{"id": "juniper", "name": "Juni", "role": "…", "host": true}]}`
+`{"sprigs": [{"id": "juniper", "name": "Patch", "role": "…", "host": true}]}`
 
 ### `GET /api/v1/jobs`
 
