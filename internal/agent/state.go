@@ -107,7 +107,7 @@ func (e *Engine) mentionedSprig(text string, self *character.Character) *charact
 const commonsGuide = `
 ## The commons
 You're in the commons, the channel where sprigs work together in the open. To hand something to another sprig,
-@mention them by name in your reply (e.g. "@Pip, can you check the calendar for Friday?") and say exactly what you need:
+@mention them by name in your reply (e.g. "@Pip, can you check the logs on nas01?") and say exactly what you need:
 they pick it up right after your message. Only mention a sprig when you're handing them something.
 `
 

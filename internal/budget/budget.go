@@ -25,7 +25,10 @@ type Alert struct {
 type Guard struct {
 	Next llm.Client
 	// Voice makes spoken replies; Speak meters it like Next.
-	Voice    llm.Speaker
+	Voice llm.Speaker
+	// Ears transcribes voice messages on a speech-to-text server;
+	// Transcribe meters it like Next.
+	Ears     llm.Transcriber
 	DB       *store.Store
 	Settings *settings.Settings
 	Log      *slog.Logger
@@ -299,6 +302,28 @@ func (g *Guard) Speak(ctx context.Context, req llm.SpeechRequest) (*llm.Speech, 
 	return sp, nil
 }
 
+// Transcribe hears a voice message on a speech-to-text server, under the
+// same caps and kill switch as model calls. It is recorded at no cost: a
+// local server (the voice plugin) is free, and the transcription
+// endpoint reports no price.
+func (g *Guard) Transcribe(ctx context.Context, req llm.TranscriptionRequest) (*llm.Transcript, error) {
+	if g.Ears == nil {
+		return nil, fmt.Errorf("transcription isn't set up")
+	}
+	m := llm.MetaFrom(ctx)
+	cs, err := g.admit(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	tr, err := g.Ears.Transcribe(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	g.record(ctx, cs, store.Usage{UserID: m.UserID, Character: m.Character, JobID: m.JobID, Purpose: m.Purpose,
+		Origin: llm.OriginOf(m), Model: tr.Model})
+	return tr, nil
+}
+
 func (g *Guard) Chat(ctx context.Context, req llm.Request) (*llm.Response, error) {
 	m := llm.MetaFrom(ctx)
 	cs, err := g.admit(ctx, m)
@@ -313,6 +338,9 @@ func (g *Guard) Chat(ctx context.Context, req llm.Request) (*llm.Response, error
 		UserID: m.UserID, Character: m.Character, JobID: m.JobID, Purpose: m.Purpose, Origin: llm.OriginOf(m),
 		Model: resp.Model, PromptTokens: resp.Usage.PromptTokens, CompletionTokens: resp.Usage.CompletionTokens, CostUSD: resp.Usage.Cost,
 	}
+	if u.CostUSD == 0 {
+		u.CostUSD = g.priced(context.WithoutCancel(ctx), resp.Usage)
+	}
 	if req.Mix != nil {
 		u.PromptChars = max(llm.PromptChars(req.Messages), 1)
 		u.HistoryChars = min(req.Mix.HistoryChars, u.PromptChars)
@@ -320,6 +348,24 @@ func (g *Guard) Chat(ctx context.Context, req llm.Request) (*llm.Response, error
 	}
 	g.record(ctx, cs, u)
 	return resp, nil
+}
+
+// priced is what a call cost on a provider that doesn't report cost, from
+// the owner's per-million-token prices. OpenRouter reports its own costs
+// and a subscription plan costs nothing per call.
+func (g *Guard) priced(ctx context.Context, u llm.Usage) float64 {
+	if g.Settings == nil {
+		return 0
+	}
+	url := g.Settings.String(ctx, "model_url")
+	if llm.IsOpenRouter(url) {
+		return 0
+	}
+	if p, ok := llm.ProviderFor(url); ok && p.Subscription {
+		return 0
+	}
+	in, out := g.Settings.Float(ctx, "model_usd_per_mtok_in"), g.Settings.Float(ctx, "model_usd_per_mtok_out")
+	return (float64(u.PromptTokens)*in + float64(u.CompletionTokens)*out) / 1e6
 }
 
 // record stores a paid call's usage and raises the 80% and 100% alerts it

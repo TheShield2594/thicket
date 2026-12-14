@@ -106,8 +106,8 @@ func TestPasswordSignInSeesOnlySharedAndOwnSprigs(t *testing.T) {
 	if code, _ := w.do("GET", "/api/sprigs/moss", nil, false); code != 404 {
 		t.Fatalf("someone else's sprig's details: %d", code)
 	}
-	// Naming someone else's sprig in the shared room reaches the host.
-	room := fmt.Sprintf("%d.all", e.member.ID)
+	// Naming someone else's sprig in the host's thread still reaches the host.
+	room := fmt.Sprintf("%d.juniper", e.member.ID)
 	w.do("POST", "/api/chats/"+room+"/messages", map[string]string{"text": "Moss, are you there?"}, true)
 	var msgs []store.WebMessage
 	waitFor(t, "a reply", func() bool { msgs, _ = e.a.DB.WebMessages(e.ctx, room, 0, 10); return len(msgs) == 2 })
@@ -171,7 +171,7 @@ func TestInviteAccountAndSessions(t *testing.T) {
 	if code, _ := e.client(t).do("POST", "/api/invite", map[string]string{"token": token, "username": "robin2", "password": "robins password ok"}, true); code != 401 {
 		t.Fatalf("invite used twice: %d", code)
 	}
-	// Juni greets Robin in their chat as soon as they've joined.
+	// Patch greets Robin in their chat as soon as they've joined.
 	e.a.Engine.WaitTasks()
 	robinID := int64(me["user"].(map[string]any)["id"].(float64))
 	_, msgs := b1.do("GET", fmt.Sprintf("/api/chats/%d.juniper/messages", robinID), nil, false)

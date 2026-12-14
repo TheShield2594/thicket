@@ -10,7 +10,7 @@ polling, so it needs no public address or open port.
    like `123456789:AA…`.
 2. Set `TELEGRAM_TOKEN` to it (in `docker-compose.yml`, or as a stack
    variable in Portainer) and start Thicket.
-3. Open a chat with your bot and press **Start**. Juni says hello and asks
+3. Open a chat with your bot and press **Start**. Patch says hello and asks
    for an OpenRouter key, as on Discord.
 
 If Thicket has no owner yet, the first person to message the bot becomes
@@ -22,9 +22,9 @@ id is shown by bots such as @userinfobot.
 Each app account starts out separate. To talk to the same sprigs, with
 the same memories, from both:
 
-1. On the app Thicket already knows you on, ask Juni to link your other
+1. On the app Thicket already knows you on, ask Patch to link your other
    app ("I want to use Telegram too").
-2. Thicket DMs you a one-time code such as `LINK-7KQ2-M9XD`. Juni never
+2. Thicket DMs you a one-time code such as `LINK-7KQ2-M9XD`. Patch never
    sees it.
 3. Send just the code to the bot in a private chat on the other app,
    within 15 minutes.
@@ -53,7 +53,7 @@ a message's formatting, it's sent as plain text.
 
 Photos, PDFs and text files work as on Discord. Telegram limits bots to
 downloading files up to 20 MB. Voice messages and audio are transcribed
-(`transcribe_model`); video arrives by name only. The photos of an album
+(by the [voice plugin](voice.md), `transcribe_url` or `transcribe_model`); video arrives by name only. The photos of an album
 are gathered into one message.
 
 A voice message gets a voice note back, after the text reply, in the

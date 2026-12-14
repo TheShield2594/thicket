@@ -4,7 +4,7 @@ Thicket's core bundles no browser, no mailbox and no speech engine.
 Abilities like those are **plugins**: each is an MCP server in a container
 of its own, started by a docker compose profile, that Thicket connects as
 a built-in integration. The [sandbox computer](sandbox.md) is the first
-one. A plugin you don't start costs nothing and changes nothing.
+one; [the homelab plugin](homelab.md), which lets the bot see your Docker hosts, Proxmox and TrueNAS, is another, also in the default stack; [email](mail.md) and [voice](voice.md) are others. A plugin you don't start costs nothing and changes nothing.
 
 ## How a plugin is turned on
 
@@ -13,7 +13,7 @@ Two separate steps, both yours:
 1. **Start it.** `docker compose --profile <name> up -d` (the sandbox is
    in the default stack). Thicket finds it at `THICKET_<NAME>_URL`, or at
    the plugin's default address if that variable isn't set.
-2. **Give it to a sprig.** It's the usual grant: "Juni, give Pip the
+2. **Give it to a sprig.** It's the usual grant: "Patch, give Pip the
    browser" is `grant_tools` with `mcp:<name>/*`. For a shared sprig the
    owner or an admin grants it; for a private sprig, the person it belongs
    to (a member can grant and take back plugins, and only plugins, on
@@ -114,7 +114,9 @@ mark tools in `tools/list` with hints of its own, in the tool's `_meta`:
 Hints from any other integration are ignored, and it isn't told who is
 calling. The mail plugin also returns `"thicket/drafted"` in a result's
 `_meta` when it saved a draft for a person, which Thicket puts in "needs
-you" (see [Email](mail.md)).
+you" (see [Email](mail.md)). The browser plugin gets each call's
+allowlist and profile key in `_meta` `thicket/browser` (see
+[The browser](browser.md)).
 
 ### Registering it in Thicket
 

@@ -101,8 +101,27 @@ var Sandbox = Spec{Name: "sandbox", Exec: true}
 // docs/mail.md): JMAP, or IMAP and SMTP. Kid sprigs can't have it.
 var Mail = Spec{Name: "mail", Profile: "mail", DefaultURL: "http://mail:7072", Check: mailCheck}
 
+// Voice hears voice messages and reads replies aloud on this machine
+// (thicket-voice, docs/voice.md): whisper.cpp and Piper behind
+// OpenAI-compatible endpoints that Thicket itself uses. Its only tool
+// lists its voices.
+var Voice = Spec{Name: "voice", Profile: "voice", DefaultURL: "http://voice:7071", Check: voiceCheck}
+
+// Browser gives sprigs their own web browser (thicket-browser,
+// docs/browser.md): one Chromium per sprig behind an egress allowlist.
+// Kid sprigs can't have it.
+var Browser = Spec{Name: "browser", Profile: "browser", DefaultURL: "http://browser:7073", Check: browserCheck}
+
+// Homelab lets the bot see and look after the homelab (thicket-homelab,
+// docs/homelab.md): Docker hosts, a Proxmox VE cluster and a TrueNAS
+// server, configured in its own container so their keys never reach
+// Thicket. Reading is free; restarting or starting things asks first.
+// It is part of the default stack, and the bundled host's character file
+// grants it (mcp:homelab/*). Kid sprigs can't have it.
+var Homelab = Spec{Name: "homelab", DefaultURL: "http://homelab:7075"}
+
 // Builtin is every plugin Thicket knows.
-func Builtin() *Registry { return MustNew(Sandbox, Mail) }
+func Builtin() *Registry { return MustNew(Sandbox, Mail, Voice, Browser, Homelab) }
 
 // All lists the plugins, in order.
 func (r *Registry) All() []Spec {
