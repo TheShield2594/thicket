@@ -112,8 +112,16 @@ var Voice = Spec{Name: "voice", Profile: "voice", DefaultURL: "http://voice:7071
 // Kid sprigs can't have it.
 var Browser = Spec{Name: "browser", Profile: "browser", DefaultURL: "http://browser:7073", Check: browserCheck}
 
+// Homelab lets the bot see and look after the homelab (thicket-homelab,
+// docs/homelab.md): Docker hosts, a Proxmox VE cluster and a TrueNAS
+// server, configured in its own container so their keys never reach
+// Thicket. Reading is free; restarting or starting things asks first.
+// It is part of the default stack, and the bundled host's character file
+// grants it (mcp:homelab/*). Kid sprigs can't have it.
+var Homelab = Spec{Name: "homelab", DefaultURL: "http://homelab:7075"}
+
 // Builtin is every plugin Thicket knows.
-func Builtin() *Registry { return MustNew(Sandbox, Mail, Voice, Browser) }
+func Builtin() *Registry { return MustNew(Sandbox, Mail, Voice, Browser, Homelab) }
 
 // All lists the plugins, in order.
 func (r *Registry) All() []Spec {

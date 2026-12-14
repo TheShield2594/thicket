@@ -57,7 +57,7 @@ const (
 
 // ErrNotSignedIn means a server needs sign-in that hasn't happened (or
 // whose tokens could no longer be refreshed).
-var ErrNotSignedIn = errors.New("not signed in: ask Juni to connect it again to get a new sign-in link")
+var ErrNotSignedIn = errors.New("not signed in: ask Patch to connect it again to get a new sign-in link")
 
 type OAuth struct {
 	Secrets SecretStore
@@ -264,7 +264,7 @@ func (o *OAuth) Callback(ctx context.Context, state, code, errCode, errDesc stri
 	delete(o.pending, state) // single use, whatever happens
 	o.mu.Unlock()
 	if p == nil || state == "" {
-		return "", errors.New("this sign-in link has expired or was already used; ask Juni for a new one")
+		return "", errors.New("this sign-in link has expired or was already used; ask Patch for a new one")
 	}
 	err := func() error {
 		if errCode != "" {

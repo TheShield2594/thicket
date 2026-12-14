@@ -48,7 +48,7 @@ func changelogCmd(args []string, out io.Writer) error {
 }
 
 // settingsCmd lists settings, or changes one, without the server: the
-// same settings Juni changes in chat.
+// same settings Patch changes in chat.
 func settingsCmd(args []string, out io.Writer) error {
 	cfg := loadConfig()
 	db, err := openStore(cfg)
@@ -70,7 +70,7 @@ func settingsCmd(args []string, out io.Writer) error {
 			value = args[2]
 		}
 		if strings.HasPrefix(args[1], "budget.character.") {
-			return errors.New("per-sprig caps are set in chat (ask Juni), where the sprig's id can be checked")
+			return errors.New("per-sprig caps are set in chat (ask Patch), where the sprig's id can be checked")
 		}
 		if err := st.Set(ctx, args[1], value); err != nil {
 			return err
