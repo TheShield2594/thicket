@@ -20,9 +20,6 @@ tools, run commands in the sandbox, change its own settings.
   reach other people's private sprigs or chats, administer Thicket, or
   use the server to reach places they couldn't reach themselves (the home
   network, cloud metadata).
-- **Kids** get kid sprigs only, under the limits their parents set, and
-  their details stay out of adults' memory and tools (see
-  `docs/household.md`).
 
 **What is not trusted**
 
@@ -79,6 +76,31 @@ provider seeing what it's sent.
   Thicket's data or key, as a non-root user with no capabilities, under
   memory, CPU and process limits, reached with a token compared in
   constant time. Each command needs the owner's approval by default.
+- **Sprigs' email** ([Email](mail.md)): mail is outside content (wrapped,
+  taints the turn, HTML turned into text in the plugin, links shown with
+  their real target, no remote images, one-time codes hidden from the
+  sprig). A sprig sends on its own only when every recipient is on an
+  allowlist that only its owner changes (in the trail), at `act`, under a
+  daily limit; the plugin checks this in code on each message, with the
+  allowlist Thicket sends on that call, and the sprig is named by Thicket,
+  never by the model. Anything else is a draft a person sends. Passwords
+  sit in the encrypted store and the plugin's memory, never on its disk
+  or in logs; IMAP, SMTP and JMAP are TLS only (plaintext and servers
+  without STARTTLS are refused). Kid sprigs can't have it. The dashboard
+  shows a private sprig's mailbox only to its person, never escapes text
+  into markup, and serves attachments only as sandboxed downloads.
+- **Sprigs' browser** ([The browser](browser.md)): one Chromium per
+  sprig in a container of its own (non-root, no capabilities, memory and
+  process limits; Thicket gets no Docker socket). Chromium's only network
+  path is a per-sprig egress proxy inside the container that allows only
+  the sites on the sprig's allowlist (only its owner changes it, in the
+  trail), refuses private, loopback, link-local and metadata addresses
+  after DNS and connects to the address it checked (no DNS rebinding),
+  for every request including redirects, subresources and downloads.
+  Profiles (logins) are sealed at rest with AES-256-GCM under a per-sprig
+  key from the encrypted secret store; the plain profile exists only on a
+  tmpfs while the browser is open. Uploads are limited to the sprig's own
+  downloads. Pages are outside content. Kid sprigs can't have it.
 
 ## What was checked
 

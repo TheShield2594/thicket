@@ -147,14 +147,9 @@ func (e *Engine) claim(ctx context.Context, user *store.User, a *store.Approval,
 	}
 	e.doneWaiting(a.Character)
 	detail := e.Secrets.Redact(a.Args)
-	if a.Tool == internalPrefix+"create_sprig" && privateProposal(a.Args) {
-		detail = "(a private sprig's files: not logged)" // admins read the activity log
-	}
-	if a.Tool == internalPrefix+"import_sprig" {
-		detail = "(a sprig package)"
-	}
-	if a.Tool == internalPrefix+"add_starter" && strings.Contains(a.Args, `"tier":"solo"`) {
-		detail = "(a private sprig: not logged)" // admins read the activity log
+	switch a.Tool {
+	case internalPrefix + "create_sprig", internalPrefix + "import_sprig", internalPrefix + "add_starter", internalPrefix + "create_kid_sprig":
+		detail = "(a sprig's files: not logged)" // from before Thicket had one bot; admins read the activity log
 	}
 	e.logActivity(ctx, "info", "approval", a.Character, user.ID, fmt.Sprintf("approval #%d %s (%s)", a.ID, status, a.Tool), detail)
 	t := &turn{user: user, char: char, chatRef: a.ChatRef, conv: conv, isDM: isDM, approvedEstimate: a.EstimateID}
@@ -432,7 +427,7 @@ func (e *Engine) runApproved(ctx context.Context, t *turn, name string, args jso
 		runCtx, m = budget.WithMeter(ctx)
 		finish = func() { _ = e.DB.FinishEstimate(context.WithoutCancel(ctx), id, m.USD()) }
 	}
-	out, err := tool.Run(runCtx, t, args)
+	out, err := tool.Run(withFlag(runCtx, approvedFlag), t, args) // a person said yes to this exact call
 	finish()
 	raw := out
 	if err != nil {
@@ -466,6 +461,9 @@ func (e *Engine) RunDraft(ctx context.Context, user *store.User, id int64) error
 	}
 	if it.Kind != store.InboxDraft || it.Status != "open" || it.Action == "" {
 		return errors.New("that isn't an open draft")
+	}
+	if sprig, draftID, ok := MailDraftOf(it.Action); ok {
+		return e.sendMailDraft(ctx, user, it, sprig, draftID)
 	}
 	var act draftAction
 	if err := json.Unmarshal([]byte(it.Action), &act); err != nil {
@@ -517,18 +515,8 @@ func (e *Engine) RunDraft(ctx context.Context, user *store.User, id int64) error
 // internalAction performs an approved "thicket:" action.
 func (e *Engine) internalAction(ctx context.Context, user *store.User, a *store.Approval) (string, error) {
 	switch a.Tool {
-	case internalPrefix + "create_sprig":
-		return e.createSprig(ctx, user, json.RawMessage(a.Args))
 	case internalPrefix + "raise_level":
 		return e.raiseLevel(ctx, user, json.RawMessage(a.Args))
-	case internalPrefix + "import_sprig":
-		return e.importSprig(ctx, user, json.RawMessage(a.Args))
-	case internalPrefix + "approve_skill":
-		return e.approveSkill(ctx, user, json.RawMessage(a.Args))
-	case internalPrefix + "add_starter":
-		return e.addStarter(ctx, user, json.RawMessage(a.Args))
-	case internalPrefix + "create_kid_sprig":
-		return e.createKidSprigApproved(ctx, user, json.RawMessage(a.Args))
 	}
 	return "", fmt.Errorf("unknown action %s", a.Tool)
 }

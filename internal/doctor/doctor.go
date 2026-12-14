@@ -184,7 +184,24 @@ func (d *Doctor) model(ctx context.Context, st *settings.Settings, sec *secrets.
 	}
 	var auth map[string]string
 	if key != "" && !llm.IsOpenRouter(base) {
-		auth = map[string]string{"Authorization": "Bearer " + key} // a protected local server
+		auth = map[string]string{"Authorization": "Bearer " + key} // a provider, or a protected local server
+		if p, ok := llm.ProviderFor(base); ok && p.Headers != nil {
+			for k, v := range p.Headers(key) {
+				auth[k] = v
+			}
+		}
+	}
+	if p, ok := llm.ProviderFor(base); ok {
+		if key == "" {
+			c.Detail = p.Name + " is set, but no key is stored yet: DM Patch the key with the provider's name"
+			return c
+		}
+		if _, err := d.get(ctx, base+"/models", auth); err != nil {
+			c.Detail = p.Name + " refused the stored key or isn't reachable (" + red.Redact(err.Error()) + ")"
+			return c
+		}
+		c.OK, c.Detail = true, p.Name+" reachable, key accepted"
+		return c
 	}
 	if _, err := d.get(ctx, base+"/models", auth); err != nil {
 		c.Detail = fmt.Sprintf("%s isn't reachable: %s", base, red.Redact(err.Error()))
@@ -195,7 +212,7 @@ func (d *Doctor) model(ctx context.Context, st *settings.Settings, sec *secrets.
 		return c
 	}
 	if key == "" {
-		c.Detail = "OpenRouter is reachable, but no key is stored yet: DM Juni to add one"
+		c.Detail = "OpenRouter is reachable, but no key is stored yet: DM Patch to add one"
 		return c
 	}
 	if _, err := d.get(ctx, base+"/key", map[string]string{"Authorization": "Bearer " + key}); err != nil {
@@ -355,13 +372,18 @@ func (d *Doctor) pluginCheck(ctx context.Context, ep plugin.Endpoint, sec *secre
 	} else {
 		ver = "version " + ver
 	}
+	note := ""
 	if ep.Check != nil {
-		if err := ep.Check(cctx, ep.URL, tok); err != nil {
-			c.Detail = fmt.Sprintf("%s, token accepted, %s, but: %s", ep.URL, ver, redact(err.Error()))
+		n, err := ep.Check(cctx, ep.URL, tok)
+		if n != "" {
+			note = "; " + redact(n)
+		}
+		if err != nil {
+			c.Detail = fmt.Sprintf("%s, token accepted, %s, but: %s%s", ep.URL, ver, redact(err.Error()), note)
 			return c
 		}
 	}
-	c.OK, c.Detail = true, fmt.Sprintf("%s, token accepted, %s, %d tools", ep.URL, ver, len(tools))
+	c.OK, c.Detail = true, fmt.Sprintf("%s, token accepted, %s, %d tools%s", ep.URL, ver, len(tools), note)
 	return c
 }
 

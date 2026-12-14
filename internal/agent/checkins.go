@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/theshield2594/thicket/internal/calendar"
 	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/store"
 )
@@ -16,15 +15,12 @@ import (
 // character file (initiative.*) or in chat (set_initiative):
 //
 //   - morning_brief: at a set time in each person's timezone, a short
-//     brief of today's calendar and anything due;
-//   - event_reminders: a heads-up some minutes before each calendar event
-//     ("you have a thing at 3"), once per event and person, whichever
-//     sprig gets there first;
+//     brief of anything due;
 //   - due_reminders: a reminder when something noted as due (a follow-up
 //     memory with a due time) is coming up, once per item.
 //
 // These are reaching out, not running a task: what to say is gathered in
-// code (the merged calendar, follow-up memories), the sprig writes it in
+// code (follow-up memories), the sprig writes it in
 // its own voice without tools, and it goes the way every proactive message
 // goes (proactive): quiet hours and the daily budget, the worth-saying
 // gate, the person's chosen app. Each is claimed before it's written, so
@@ -47,7 +43,7 @@ const (
 // hasPresets reports whether a sprig has any check-in preset on.
 func hasPresets(c *character.Character) bool {
 	in := c.Initiative
-	return in.MorningBrief != "" || in.EventReminders > 0 || in.DueReminders
+	return in.MorningBrief != "" || in.DueReminders
 }
 
 // Presets runs the check-in presets that are due. The initiative loop
@@ -79,9 +75,6 @@ func (e *Engine) Presets(ctx context.Context) {
 			if c.Initiative.MorningBrief != "" {
 				e.morningBrief(ctx, c, u)
 			}
-			if c.Initiative.EventReminders > 0 {
-				e.eventReminders(ctx, c, u)
-			}
 			if c.Initiative.DueReminders {
 				e.dueReminders(ctx, c, u)
 			}
@@ -98,20 +91,6 @@ func (e *Engine) presetSent(ctx context.Context, key string, err error) {
 	if err != nil && !errors.Is(err, errNotWorth) {
 		_ = e.DB.ReleaseNotice(context.WithoutCancel(ctx), key)
 	}
-}
-
-// calendarFor is a person's merged calendar (their own and shared
-// calendars, and what sprigs put on it) between from and to. Jobs aren't
-// news.
-func (e *Engine) calendarFor(ctx context.Context, u *store.User, from, to time.Time) ([]calendar.Item, []string) {
-	if e.Calendar == nil {
-		return nil, nil
-	}
-	items, errs, err := e.Calendar.View(ctx, u, from, to, calendar.Filter{Layers: map[string]bool{calendar.LayerEvents: true, calendar.LayerOutputs: true}})
-	if err != nil {
-		return nil, []string{err.Error()}
-	}
-	return items, errs
 }
 
 func (e *Engine) morningBrief(ctx context.Context, c *character.Character, u *store.User) {
@@ -133,7 +112,7 @@ func (e *Engine) morningBrief(ctx context.Context, c *character.Character, u *st
 	if ok, _ := e.DB.ClaimOnce(ctx, key); !ok {
 		return
 	}
-	items, errs := e.calendarFor(ctx, u, day, day.AddDate(0, 0, 1))
+	var errs []string
 	due, err := e.DB.FollowupsDueBetween(ctx, u.ID, c.ID, day, day.AddDate(0, 0, 1), e.now(), "")
 	if err != nil {
 		errs = append(errs, "follow-ups: "+err.Error())
@@ -141,16 +120,6 @@ func (e *Engine) morningBrief(ctx context.Context, c *character.Character, u *st
 	var b strings.Builder
 	var news []string
 	fmt.Fprintf(&b, "[Morning brief] It's %s morning for them (%s). ", now.Format("Monday 2 January"), now.Format("15:04"))
-	if len(items) > 0 {
-		b.WriteString("Today on their calendar:\n")
-		for _, it := range items {
-			line := eventLine(it, loc)
-			fmt.Fprintf(&b, "- %s\n", line)
-			news = append(news, "calendar today: "+line)
-		}
-	} else {
-		b.WriteString("Nothing is on their calendar today.\n")
-	}
 	if len(due) > 0 {
 		b.WriteString("Due today:\n")
 		for _, m := range due {
@@ -161,54 +130,12 @@ func (e *Engine) morningBrief(ctx context.Context, c *character.Character, u *st
 	}
 	if len(errs) > 0 {
 		fmt.Fprintf(&b, "Some of it couldn't be read: %s. Say so in a few words.\n", strings.Join(errs, "; "))
-		news = append(news, "a calendar couldn't be read")
+		news = append(news, "something couldn't be read")
 	}
-	b.WriteString("Write them a short morning brief in your own voice: today's calendar and anything due, in a few lines, then one friendly line. " +
-		"Only what's listed here: make nothing up. If the day is clear and nothing is due, say good morning and that the day's clear, in one line.")
+	b.WriteString("Write them a short morning brief in your own voice: anything due today, in a few lines, then one friendly line. " +
+		"Only what's listed here: make nothing up. If nothing is due, say good morning and that the day's clear, in one line.")
 	err = e.proactive(ctx, u, c, b.String(), proactiveDraft{what: "the morning brief", news: news})
 	e.presetSent(ctx, key, err)
-}
-
-// eventLine is one calendar item for a brief or a heads-up.
-func eventLine(it calendar.Item, loc *time.Location) string {
-	when := "all day"
-	if !it.AllDay {
-		when = it.Start.In(loc).Format("15:04")
-	}
-	line := fmt.Sprintf("%s %s", when, it.Title)
-	if it.Location != "" {
-		line += " (at " + it.Location + ")"
-	}
-	return line
-}
-
-func (e *Engine) eventReminders(ctx context.Context, c *character.Character, u *store.User) {
-	lead := time.Duration(c.Initiative.EventReminders) * time.Minute
-	now := e.now()
-	items, _ := e.calendarFor(ctx, u, now, now.Add(lead))
-	loc := u.Location()
-	for _, it := range items {
-		if it.AllDay || !it.Start.After(now) || it.Start.After(now.Add(lead)) {
-			continue
-		}
-		if e.holdReason(ctx, c, u) != "" {
-			return
-		}
-		// Once per event and person, whichever sprig gets there first.
-		key := fmt.Sprintf("event:%d:%s", u.ID, it.ID)
-		if ok, _ := e.DB.ClaimOnce(ctx, key); !ok {
-			continue
-		}
-		mins := int(it.Start.Sub(now).Round(time.Minute) / time.Minute)
-		where := ""
-		if it.Location != "" {
-			where = ", at " + it.Location
-		}
-		event := fmt.Sprintf("[Event heads-up] They have %q at %s today (in %d minutes%s). Give them a one-line heads-up in your own voice. Nothing else.",
-			it.Title, it.Start.In(loc).Format("15:04"), mins, where)
-		err := e.proactive(ctx, u, c, event, proactiveDraft{what: "an event heads-up", news: []string{"calendar soon: " + eventLine(it, loc)}})
-		e.presetSent(ctx, key, err)
-	}
 }
 
 func (e *Engine) dueReminders(ctx context.Context, c *character.Character, u *store.User) {
