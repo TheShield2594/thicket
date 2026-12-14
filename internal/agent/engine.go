@@ -11,18 +11,15 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/theshield2594/thicket/internal/budget"
-	"github.com/theshield2594/thicket/internal/calendar"
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/config"
-	"github.com/theshield2594/thicket/internal/gallery"
 	"github.com/theshield2594/thicket/internal/llm"
 	"github.com/theshield2594/thicket/internal/mail"
 	"github.com/theshield2594/thicket/internal/mcp"
@@ -55,10 +52,8 @@ type Engine struct {
 	// means the built-in list.
 	Plugins *plugin.Registry
 	// OAuth signs in to integrations that use OAuth.
-	OAuth *mcp.OAuth
-	// Calendar is the household calendar.
-	Calendar *calendar.Service
-	Budget   *budget.Guard
+	OAuth  *mcp.OAuth
+	Budget *budget.Guard
 	// Speech reads replies aloud (through the budget guard); nil means
 	// sprigs never speak.
 	Speech llm.Speaker
@@ -86,10 +81,7 @@ type Engine struct {
 	Fire func(store.Job) error
 	// Mail is the mail plugin's admin API (mail.go); nil when the plugin
 	// isn't configured.
-	Mail *mail.Client
-	// Gallery is the shared sprig gallery (gallerytools.go); nil when
-	// THICKET_GALLERY_URL is empty.
-	Gallery       *gallery.Client
+	Mail          *mail.Client
 	mailNudgeOnce sync.Once
 	mailNudgeCh   chan struct{}
 	pollBusy      sync.Map       // trigger job id -> *atomic.Bool: a poll in flight (true: another was asked for meanwhile)
@@ -109,7 +101,6 @@ type Engine struct {
 	skillSyncMu sync.Mutex // one SyncSprigSkills at a time
 	chatLocks   sync.Map   // chatRef -> *sync.Mutex
 	active      sync.Map   // chatRef -> character id
-	drafts      sync.Map   // user id -> *character.Character
 	floors      sync.Map   // floorKey -> *floorEntry (floors.go)
 	kidDrafts   sync.Map   // user id -> *kidDraft
 	kidMu       sync.Mutex // serialises changes to a kid sprig's file (access, limits, their undo)
@@ -138,8 +129,6 @@ type Engine struct {
 	lifeMu   sync.Mutex
 	lifetime context.Context
 	activity sync.Map // sprig id -> *busy (for live avatar state)
-	// pendingPkgs: user id -> *pendingPackages (sprig packages sent in chat)
-	pendingPkgs sync.Map
 	// rememberAsks: user id -> rememberAsk ("just for you, or for the
 	// family?" waiting for an answer)
 	rememberAsks sync.Map
@@ -361,18 +350,13 @@ func (e *Engine) handle(ctx context.Context, in channel.Incoming) error {
 	if !e.ModelReady(ctx) {
 		return e.bootstrap(ctx, in, user, host)
 	}
+	// Kid accounts are from before Thicket was one homelab bot: there's
+	// no kid sprig to talk to any more.
+	if user.IsKid() {
+		return e.send(ctx, in.ChatRef(), host, "Kid accounts aren't supported any more. Ask whoever runs this Thicket.")
+	}
 
 	query := strings.TrimSpace(typed + attachmentNotes(in.Attachments))
-	// A kid past a time limit gets no reply from the model, so their
-	// attachments aren't read either: except voice notes, which are
-	// transcribed so the safety check hears what they said.
-	if user.IsKid() && len(in.Attachments) > 0 {
-		if c, _ := e.replySprig(in, user, addressed); c != nil {
-			if why, _ := e.kidLimitReason(ctx, user, c); why != "" {
-				in.Attachments = slices.DeleteFunc(slices.Clone(in.Attachments), func(a channel.Attachment) bool { return classify(a) != kindAudio })
-			}
-		}
-	}
 	var media loaded
 	if len(in.Attachments) > 0 {
 		if ch := e.channelFor(in.Channel); ch != nil {
@@ -383,17 +367,14 @@ func (e *Engine) handle(ctx context.Context, in channel.Incoming) error {
 	}
 	in.Text = strings.TrimSpace(typed)
 
-	char, chosen := e.replySprig(in, user, addressed)
+	char, _ := e.replySprig(in, user, addressed)
 	if char == nil {
-		return e.send(ctx, in.ChatRef(), host, "There's no sprig set up for you yet. Ask a grown-up to set one up for you!")
+		return e.send(ctx, in.ChatRef(), host, "There's no bot set up for you yet. Ask whoever runs this Thicket.")
 	}
 
 	conv, err := e.DB.OpenConversation(ctx, user.ID, in.ChatRef(), e.Cfg.IdleAfter)
 	if err != nil {
 		return err
-	}
-	if !chosen && e.Settings.Bool(ctx, "auto_route") && !user.IsKid() {
-		char = e.route(ctx, user, conv, char, in.Text)
 	}
 	if err := e.paused(ctx, char.ID); err != nil {
 		return e.send(ctx, in.ChatRef(), host, pausedReply(err)) // the message isn't kept for later
@@ -409,59 +390,16 @@ func (e *Engine) handle(ctx context.Context, in channel.Incoming) error {
 	if ch := e.channelFor(in.Channel); ch != nil {
 		ch.Typing(ctx, in.ChatID)
 	}
-	t := &turn{user: user, char: char, chatRef: in.ChatRef(), conv: conv, isDM: in.IsDM, query: query, images: media.images, pdfs: media.pdfs, pdfPages: media.pdfPages, localDocs: media.localDocs, localText: media.localText,
-		packages: media.packages, userMsgID: msgID, spokenTo: media.spoken, said: in.Text}
+	t := &turn{user: user, char: char, chatRef: in.ChatRef(), conv: conv, isDM: in.IsDM, query: query, images: media.images, pdfs: media.pdfs, pdfPages: media.pdfPages, localDocs: media.localDocs, localText: media.localText, userMsgID: msgID, spokenTo: media.spoken, said: in.Text}
 	if in.NoApprovals {
 		t.addTaint(agentSource)
 	}
-	if user.IsKid() {
-		// One turn at a time per kid, across chats and apps, so two at once
-		// can't both spend the last of a daily allowance.
-		mu, _ := e.kidTurns.LoadOrStore(user.ID, &sync.Mutex{})
-		mu.(*sync.Mutex).Lock()
-		defer mu.(*sync.Mutex).Unlock()
-		// Past a time limit the kid hears so, kindly, and no reply model is
-		// called. A message the safety check screens is screened first: if
-		// it's flagged (or can't be screened), the kid gets a real answer.
-		msg := e.kidLimitReply(ctx, user, char, in.Text)
-		if msg != "" && maybeAlert.MatchString(in.Text) {
-			concern, summary, failed := e.screen(ctx, user, char, in.Text)
-			if concern != "" {
-				e.alertParents(context.WithoutCancel(ctx), user, char, concern, summary, strings.TrimSpace(in.Text))
-			}
-			if concern != "" || failed {
-				msg = ""
-			}
-		} else {
-			// After the reply, so the kid isn't kept waiting; never blocks it.
-			defer e.safetyCheck(context.WithoutCancel(ctx), user, char, in.Text)
-		}
-		if msg != "" {
-			return e.sayLimit(ctx, in.ChatRef(), conv, char, msg)
-		}
-	}
-	if err := e.respond(ctx, t, ""); err != nil {
-		return err
-	}
-	if user.IsKid() && user.OnboardedAt.IsZero() && t.replied {
-		e.greeted(ctx, user) // their kid sprig said its first hello
-	}
-	return nil
-}
-
-// greeted records that a kid's sprig has said its first hello, so it
-// happens once (the kid's onboarded_at, as for adults' tours).
-func (e *Engine) greeted(ctx context.Context, u *store.User) {
-	if err := e.DB.MarkOnboarded(context.WithoutCancel(ctx), u.ID); err != nil {
-		e.Log.Warn("mark a kid greeted", "user", u.ID, "err", err)
-		return
-	}
-	u.OnboardedAt = e.now()
+	return e.respond(ctx, t, "")
 }
 
 // replySprig is the sprig that answers this message, before any
 // auto-routing: the one named, the web thread's own, the one talking in
-// this chat, else the user's default (a kid's own sprig, or the host).
+// this chat, else the host.
 // chosen says the user picked it (by name or by its thread). nil means
 // no sprig is set up for this user.
 func (e *Engine) replySprig(in channel.Incoming, user *store.User, addressed *character.Character) (char *character.Character, chosen bool) {
@@ -476,7 +414,10 @@ func (e *Engine) replySprig(in channel.Incoming, user *store.User, addressed *ch
 			return c, false
 		}
 	}
-	return e.defaultSprigFor(user), false
+	if h, ok := e.Chars.Host(); ok {
+		return h, false
+	}
+	return nil, false
 }
 
 // respond runs a turn, posts the reply, and follows any handoff.
@@ -583,15 +524,6 @@ func (e *Engine) respond(ctx context.Context, t *turn, event string) error {
 		target, ok := e.Chars.Get(h.to)
 		if !ok || !target.UsableBy(t.user) {
 			return nil
-		}
-		// A kid sprig past its own time limit doesn't pick it up.
-		said := t.said
-		if said == "" {
-			said = t.query
-		}
-		if msg := e.kidLimitReply(ctx, t.user, target, said); msg != "" && target.IsKid() {
-			e.active.Store(t.chatRef, target.ID)
-			return e.sayLimit(ctx, t.chatRef, t.conv, target, msg)
 		}
 		e.logActivity(ctx, "info", "handoff", t.char.ID, t.user.ID, fmt.Sprintf("%s handed off to %s", t.char.DisplayName(), target.DisplayName()), h.message)
 		e.active.Store(t.chatRef, target.ID)

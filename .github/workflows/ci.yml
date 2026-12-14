@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: docker/setup-qemu-action@v3
@@ -130,3 +130,5 @@ jobs:
             -t "$IMAGE-voice:edge" -t "$IMAGE-voice:${{ github.sha }}" plugins/voice
           docker buildx build --platform linux/amd64,linux/arm64 --push \
             -t "$IMAGE-browser:edge" -t "$IMAGE-browser:${{ github.sha }}" plugins/browser
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            -t "$IMAGE-homelab:edge" -t "$IMAGE-homelab:${{ github.sha }}" plugins/homelab

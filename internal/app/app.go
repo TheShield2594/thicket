@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,12 +23,10 @@ import (
 	"github.com/theshield2594/thicket/internal/backup"
 	"github.com/theshield2594/thicket/internal/browser"
 	"github.com/theshield2594/thicket/internal/budget"
-	"github.com/theshield2594/thicket/internal/calendar"
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/character"
 	"github.com/theshield2594/thicket/internal/config"
 	"github.com/theshield2594/thicket/internal/dashboard"
-	"github.com/theshield2594/thicket/internal/gallery"
 	"github.com/theshield2594/thicket/internal/llm"
 	"github.com/theshield2594/thicket/internal/mcp"
 	"github.com/theshield2594/thicket/internal/memory"
@@ -40,7 +37,6 @@ import (
 	"github.com/theshield2594/thicket/internal/settings"
 	"github.com/theshield2594/thicket/internal/store"
 	"github.com/theshield2594/thicket/internal/web"
-	"github.com/theshield2594/thicket/internal/websearch"
 )
 
 type Options struct {
@@ -74,7 +70,6 @@ type App struct {
 	// plugin.Builtin; tests set their own before Run).
 	Plugins   *plugin.Registry
 	OAuth     *mcp.OAuth
-	Calendar  *calendar.Service
 	Engine    *agent.Engine
 	Reviewer  *memory.Reviewer
 	Scheduler *scheduler.Scheduler
@@ -219,7 +214,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 		a.startErr("A character file has problems, so I skipped it: " + le.Error())
 	}
 	if _, ok := a.Chars.Host(); !ok {
-		return nil, errors.New("no host character could be loaded; fix or delete the files in " + cfg.CharactersDir + " (Juniper is recreated if juniper.md is missing)")
+		return nil, errors.New("no host character could be loaded; fix or delete the files in " + cfg.CharactersDir + " (the host, Patch, is recreated if juniper.md is missing)")
 	}
 
 	// The address and key are read per call: onboarding can switch to a
@@ -242,15 +237,6 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	}
 
 	a.Engine = &agent.Engine{Cfg: cfg, DB: db, Chars: a.Chars, Settings: a.Settings, Secrets: sec, Log: log, KeyCheck: keyCheck}
-	if cfg.GalleryURL != "" {
-		// The gallery's index and packages are fetched under the same
-		// public-address rules as web pages.
-		f := &websearch.Fetcher{}
-		if cfg.WebProxy {
-			f.Proxy = http.ProxyFromEnvironment
-		}
-		a.Engine.Gallery = gallery.New(cfg.GalleryURL, cfg.DataDir, f)
-	}
 	// Each sprig's own skills (characters/<id>/skills/) are mirrored into
 	// the store now and after every reload; the folder is the source of truth.
 	for _, p := range a.Engine.SyncSprigSkills(ctx) {
@@ -324,18 +310,6 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.MCP.OAuth = a.OAuth
 	a.Engine.MCP = a.MCP
 	a.Engine.OAuth = a.OAuth
-	a.Calendar = &calendar.Service{DB: db, Secrets: sec, MCP: func(ctx context.Context, server, tool string, args json.RawMessage) (string, error) {
-		// Only a tool the integration lists as read-only is ever called.
-		res, err := a.MCP.CallReadOnly(ctx, server, tool, args)
-		if err != nil {
-			return "", err
-		}
-		if res.IsError {
-			return "", fmt.Errorf("%s → %s failed: %s", server, tool, sec.Redact(strings.Join(strings.Fields(res.Text), " ")))
-		}
-		return res.Text, nil
-	}}
-	a.Engine.Calendar = a.Calendar
 	a.Web = web.New(db, a.Chars, log)
 	a.Web.SecureCookies = strings.HasPrefix(cfg.PublicURL, "https://")
 	a.Web.TrustedProxies = cfg.TrustedProxies
@@ -347,17 +321,10 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.Web.Admin = a.Engine
 	a.Chars.OnLoad(a.Web.RosterChanged)
 	a.Web.Memories = a.Engine
+	a.Web.Lab = a.labStatus
 	a.Web.Digest = a.Engine
-	a.Web.Calendar = a.Calendar
 	a.Web.BaseURL = cfg.WebBaseURL()
 	a.Web.Joined = a.Engine.WebJoined
-	a.Web.MakeKidSprig = func(ctx context.Context, by *store.User, body json.RawMessage) (*character.Character, error) {
-		var spec agent.KidSprigSpec
-		if err := json.Unmarshal(body, &spec); err != nil {
-			return nil, fmt.Errorf("bad kid sprig: %v", err)
-		}
-		return a.Engine.CreateKidSprig(ctx, by, spec)
-	}
 	a.channels = append(a.channels, a.Web)
 	for _, ch := range a.channels {
 		a.Engine.AddChannel(ch)
@@ -382,7 +349,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 			}
 			return a.Engine.Resume(ctx, u, sprig, "from the dashboard")
 		},
-		SessionTTL: web.SessionTTL, BaseURL: cfg.WebBaseURL(), Device: web.Device, Memories: a.Engine, Gallery: a.Engine,
+		SessionTTL: web.SessionTTL, BaseURL: cfg.WebBaseURL(), Device: web.Device, Memories: a.Engine,
 		Health: func(ctx context.Context) map[string]dashboard.Check {
 			out := map[string]dashboard.Check{}
 			for k, c := range a.health(ctx) {
@@ -556,7 +523,7 @@ func (a *App) health(ctx context.Context) map[string]server.Check {
 }
 
 func (a *App) webStatus(ctx context.Context, admin bool) web.Status {
-	st := web.Status{Channels: map[string]bool{}, ModelKey: a.Engine.ModelReady(ctx)}
+	st := web.Status{Channels: map[string]bool{}, ModelKey: a.Engine.ModelReady(ctx), Autofix: a.Settings.Bool(ctx, "homelab.autofix")}
 	for _, ch := range a.chanList() {
 		st.Channels[ch.Name()] = ch.Connected()
 	}
@@ -634,11 +601,6 @@ func (a *App) Run(parent context.Context) error {
 	if a.Engine.Mail != nil {
 		goRun("mail", func() { a.Engine.RunMail(ctx) })
 	}
-	if g := a.Engine.Gallery; g != nil {
-		goRun("gallery", func() {
-			g.Run(ctx, func(err error) { a.Log.Warn("couldn't refresh the gallery index", "err", err) })
-		})
-	}
 	if a.browser != nil {
 		goRun("browser", func() { a.pushRestoredProfiles(ctx) })
 	}
@@ -711,6 +673,11 @@ func (a *App) reportStartup(ctx context.Context, mcpDone <-chan struct{}, interr
 	if len(errs) > 0 {
 		a.Engine.Notify(ctx, "startup:"+strings.Join(errs, "|"), 12*time.Hour, "error",
 			"I just woke up and found some problems:\n- "+strings.Join(errs, "\n- "))
+	}
+	if a.Chars.LegacyHostKept() {
+		a.Engine.Notify(ctx, "legacy-host-kept", 30*24*time.Hour, "info",
+			"Heads-up: Thicket is now a single homelab bot, Patch, but your host file (juniper.md) was edited by hand, so I kept it as it is. "+
+				"To switch, move juniper.md out of the characters folder and restart: Patch takes over with the same memories and routines. docs/homelab.md has more.")
 	}
 }
 
