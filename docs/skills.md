@@ -169,8 +169,8 @@ on purpose. Their steps assume tools Thicket doesn't have, such as a
 shell, file editing or command-line programs, and a sprig following them
 would fail or make things up. To use one, take the idea and rewrite it:
 add an `id`, make the description say when to use it, and rewrite the
-steps for what your sprigs can do. Or paste it to Juni and ask her to
-turn it into a Thicket skill; she'll show you the draft before saving.
+steps for what your sprigs can do. Or paste it to Patch and ask them to
+turn it into a Thicket skill; they'll show you the draft before saving.
 
 ## Using them
 
@@ -214,7 +214,7 @@ name must be the skill's id plus `.md`. A skill saved, restored or
 deleted in chat is written to (or removed from) the folder at once.
 
 Skill ids are unique across the whole Thicket: a file whose id is
-already a shared skill, or another sprig's, is skipped, and Juni tells
+already a shared skill, or another sprig's, is skipped, and Patch tells
 the admins which file and why. A sprig's own skills don't count toward
 the shared library's 100; each sprig can have up to 40.
 
