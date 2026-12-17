@@ -8,8 +8,11 @@ ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/hello .
 
 FROM alpine:3.20
-# The token file Thicket writes is readable by its group (gid 65532) only.
-RUN addgroup -g 65532 thicket && adduser -D -u 1000 plugin && addgroup plugin thicket && apk add --no-cache curl
+# apk upgrade: take Alpine's security fixes now, not when the base image is
+# next republished. The token file Thicket writes is readable by its group
+# (gid 65532) only.
+RUN addgroup -g 65532 thicket && adduser -D -u 1000 plugin && addgroup plugin thicket \
+ && apk upgrade --no-cache && apk add --no-cache curl
 COPY --from=build /out/hello /usr/local/bin/thicket-hello
 USER plugin
 ENV HELLO_ADDR=:7071 HELLO_TOKEN_FILE=/plugin-auth/token

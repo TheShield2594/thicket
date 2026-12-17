@@ -10,9 +10,10 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags 
 
 FROM alpine:3.20
 # The token file Thicket writes is readable by its group (gid 65532) only.
+# apk upgrade: Alpine's security fixes, not only the base image's.
 # ca-certificates: the plugin verifies every mail server's certificate.
 RUN addgroup -g 65532 thicket && adduser -D -u 1000 plugin && addgroup plugin thicket \
- && apk add --no-cache curl ca-certificates \
+ && apk upgrade --no-cache && apk add --no-cache curl ca-certificates \
  && mkdir -p /var/lib/thicket-mail && chown plugin:plugin /var/lib/thicket-mail && chmod 700 /var/lib/thicket-mail
 COPY --from=build /out/mail /usr/local/bin/thicket-mail
 USER plugin
