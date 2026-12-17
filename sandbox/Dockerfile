@@ -10,7 +10,10 @@ ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/thicket-sandbox ./cmd/thicket-sandbox
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# upgrade: take Debian's security fixes now, not when the base image is next
+# republished.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
       bash ca-certificates curl wget git jq less nano procps file tree \
       zip unzip xz-utils sqlite3 python3 python3-pip python3-venv \
     && rm -rf /var/lib/apt/lists/* \

@@ -47,7 +47,9 @@ FROM debian:bookworm-slim
 # ffmpeg converts recordings for whisper and Piper's WAV into what each
 # chat app plays (Ogg Opus, MP3). libgomp1: whisper.cpp's threads.
 # The token file Thicket writes is readable by its group (gid 65532) only.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgomp1 ca-certificates curl \
+# upgrade: Debian's security fixes, not only the base image's.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends ffmpeg libgomp1 ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -g 65532 thicket && useradd -m -u 1000 -G thicket plugin \
  && mkdir -p /models && chown plugin:plugin /models
