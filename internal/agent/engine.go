@@ -364,6 +364,9 @@ func (e *Engine) handle(ctx context.Context, in channel.Incoming) error {
 		}
 		media = e.loadAttachments(ctx, in.Attachments)
 		typed += attachmentNotes(in.Attachments) + media.text
+		if in.Transcribed != nil && len(media.transcripts) > 0 {
+			in.Transcribed(ctx, strings.Join(media.transcripts, "\n"))
+		}
 	}
 	in.Text = strings.TrimSpace(typed)
 

@@ -17,7 +17,7 @@ const S = {
   chat: '',           // its chat id
   sprigs: new Map(),  // id -> sprig (the roster; Patch first)
   chats: new Map(),   // chat -> {messages, more, loaded, loading}
-  audio: new Map(),   // chat -> ids of messages a spoken reply arrived for
+  audio: new Map(),   // chat -> message id -> parts of a spoken reply that arrived
   typing: new Map(),  // chat -> timestamp
   routines: new Map(), // sprig id -> routines
   proactive: new Map(), // sprig id -> {daily_messages, sent_today, held}
@@ -907,9 +907,9 @@ function messageEl(m, animate) {
   const who = mine ? 'you' : (S.sprigs.get(m.character)?.name || m.name || 'thicket').toLowerCase();
   const retry = m.failed && h('button.linkish.err', { type: 'button', onclick: () => { const c = S.chats.get(m.chat); c.messages = c.messages.filter((x) => x !== m); send(m.chat, m.text ?? m.content, m.files || []); } }, `Not sent (${m.failed}). Retry`);
   return h('article.msg' + (mine ? '.mine' : '') + (m.pending ? '.pending' : '') + (m.pinned ? '.pinned' : '') + (animate ? '.new' : ''), {},
-    h('header', {}, h('span.who', {}, who), h('span.when', {}, m.pending ? 'sending…' : clock(m.at)), m.pinned && h('span.tag', {}, 'pinned'), actions),
+    h('header', {}, h('span.who', {}, who), h('span.when', {}, m.pending ? 'sending…' : clock(m.at)), m.spoken && h('span.tag', { title: 'Said out loud and transcribed' }, 'spoken'), m.pinned && h('span.tag', {}, 'pinned'), actions),
     h('div.body', { html: md(m.content) }),
-    !mine && m.audio && voicePlayer(m, S.sprigs.get(m.character) || { name: who }),
+    m.audio && voicePlayer(m, mine ? { name: 'Your recording' } : S.sprigs.get(m.character) || { name: who }),
     retry);
 }
 
@@ -1061,7 +1061,7 @@ function composer(chat) {
   };
   const picker = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*,audio/*,.pdf,.txt,.md,.csv,.json,.log,.yml,.yaml,.conf', onchange: () => { addFiles(picker.files); picker.value = ''; } });
   const attach = h('button.ctl.round', { type: 'button', 'aria-label': 'Attach files', title: 'Attach a log, screenshot or compose file', onclick: () => picker.click() }, icon('clip'));
-  const mic = canRecord() && recorder(() => ta, (f) => { files = files.concat(f); submit(); });
+  const mic = canRecord() && micButton(() => ta, (f) => { files = files.concat(f); submit(); });
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !MOBILE.matches) { e.preventDefault(); submit(); }
   });
@@ -1077,20 +1077,24 @@ function composer(chat) {
 // A spoken reply arrived for a message: add its player. It's remembered,
 // so a history load that started before it (or a message not loaded yet)
 // still gets the player (withAudio).
-function onAudio(chat, id) {
-  if (!S.audio.has(chat)) S.audio.set(chat, new Set());
-  S.audio.get(chat).add(id);
+function onAudio(chat, id, part = 0) {
+  if (!S.audio.has(chat)) S.audio.set(chat, new Map());
+  const parts = S.audio.get(chat);
+  parts.set(id, Math.max(parts.get(id) || 0, part + 1));
+  queueReplyPart(chat, id, part);
   const m = S.chats.get(chat)?.messages.find((x) => x.id === id);
   if (!m) return;
   m.audio = true;
-  renderFeed(chat);
+  m.audio_parts = Math.max(m.audio_parts || 1, part + 1);
+  players.get(id)?.dispatchEvent(new Event('parts'));
+  if (part === 0) renderFeed(chat);
 }
 
 // withAudio marks the messages of a history response that a spoken reply
 // arrived for over the event stream.
 function withAudio(chat, msgs) {
-  const ids = S.audio.get(chat);
-  if (ids) for (const m of msgs) if (ids.has(m.id)) m.audio = true;
+  const parts = S.audio.get(chat);
+  if (parts) for (const m of msgs) if (parts.has(m.id)) { m.audio = true; m.audio_parts = Math.max(m.audio_parts || 1, parts.get(m.id)); }
   return msgs;
 }
 
@@ -1217,7 +1221,7 @@ const SETTING_SECTIONS = {
   homelab: ['homelab.autofix'],
   behaviour: ['consistency_check', 'checkin_days', 'history_tokens'],
   web: ['web_search', 'search_url', 'pdf_engine', 'document_chars'],
-  voice: ['local_voice', 'transcribe_model', 'transcribe_url', 'speech_url', 'speech_model', 'speech_voice', 'speech_usd_per_1k_chars'],
+  voice: ['local_voice', 'voice.keep_audio', 'transcribe_model', 'transcribe_url', 'speech_url', 'speech_model', 'speech_voice', 'speech_usd_per_1k_chars'],
 };
 
 const SETTING_LABELS = {
@@ -1226,7 +1230,7 @@ const SETTING_LABELS = {
   model_usd_per_mtok_in: 'Price per million prompt tokens (USD)', model_usd_per_mtok_out: 'Price per million reply tokens (USD)',
   'homelab.autofix': 'Fix problems on its own', consistency_check: 'Personality check', checkin_days: 'Check in after quiet days', history_tokens: 'Conversation history (tokens)',
   web_search: 'Web search', search_url: 'SearXNG address', pdf_engine: 'PDF reader', document_chars: 'PDF text kept (characters)',
-  local_voice: 'Use the voice plugin', transcribe_model: 'Transcription model', transcribe_url: 'Transcription server', speech_url: 'Speech server',
+  local_voice: 'Use the voice plugin', 'voice.keep_audio': 'Keep recordings you send', transcribe_model: 'Transcription model', transcribe_url: 'Transcription server', speech_url: 'Speech server',
   speech_model: 'Speech model', speech_voice: 'Voice', speech_usd_per_1k_chars: 'Speech price per 1,000 characters (USD)',
   timezone: 'Default timezone', backup_dir: 'Backup folder', backup_schedule: 'Backup schedule', backup_keep: 'Backups kept',
   'digest.day': 'Weekly digest day', 'digest.time': 'Weekly digest time',
@@ -1613,10 +1617,19 @@ function memoryItem(m, reload) {
 // doesn't cut off one that's playing.
 const players = new Map();
 
+// A reply's audio can come in parts: the player plays them in order.
 function voicePlayer(m, s) {
   let el = players.get(m.id);
   if (!el) {
-    el = h('audio.voice', { controls: true, preload: 'none', 'aria-label': `${s.name}, spoken`, src: `/api/chats/${encodeURIComponent(m.chat)}/messages/${m.id}/audio` });
+    const url = (part) => `/api/chats/${encodeURIComponent(m.chat)}/messages/${m.id}/audio?part=${part}`;
+    let part = 0, parts = m.audio_parts || 1;
+    el = h('audio.voice', { controls: true, preload: 'none', 'aria-label': s.name === 'Your recording' ? s.name : `${s.name}, spoken`, src: url(0) });
+    el.addEventListener('parts', () => { parts = Math.max(parts, m.audio_parts || 1); });
+    el.addEventListener('play', () => { if (T.playing) { T.queue = []; T.playing = false; T.audio.pause(); } });
+    el.addEventListener('ended', () => {
+      parts = Math.max(parts, m.audio_parts || 1);
+      if (part + 1 < parts) { part++; el.src = url(part); el.play().catch(() => {}); } else if (part) { part = 0; el.src = url(0); }
+    });
     players.set(m.id, el);
   }
   return el;
@@ -1665,52 +1678,206 @@ function canRecord() {
   return !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 }
 
-// recorder is the voice message button: tap to record, tap again to send.
-// The recording goes up as a file and the server has it transcribed.
-function recorder(textarea, done) {
-  let rec = null, chunks = [], timer = 0, started = 0;
-  const btn = h('button.tool', { type: 'button', 'aria-label': 'Record a voice message', title: 'Record a voice message' }, icon('mic'));
-  const reset = () => {
-    clearInterval(timer);
-    btn.classList.remove('recording');
-    btn.replaceChildren(icon('mic'));
-    btn.setAttribute('aria-label', 'Record a voice message');
-    const ta = textarea(); ta.placeholder = ta.dataset.placeholder || ta.placeholder;
-  };
-  btn.addEventListener('click', async () => {
-    if (rec) { rec.stop(); return; }
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { return toast('Microphone not available. Check the browser’s permission for this site.'); }
-    const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
-    try { rec = new MediaRecorder(stream, type ? { mimeType: type } : {}); }
-    catch { stream.getTracks().forEach((t) => t.stop()); return toast('This browser can’t record audio.'); }
-    chunks = [];
-    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    rec.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      const mime = (rec.mimeType || type || 'audio/webm').split(';')[0];
-      const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
-      const long = Date.now() - started > 700;
-      rec = null; reset();
-      if (long && chunks.length) done(new File(chunks, `voice message.${ext}`, { type: mime }));
-    };
-    rec.start();
-    started = Date.now();
-    btn.classList.add('recording');
-    btn.replaceChildren(icon('stop'));
-    btn.setAttribute('aria-label', 'Stop and send the voice message');
-    const ta = textarea(); ta.dataset.placeholder = ta.placeholder;
-    const tick = () => {
-      const s = Math.floor((Date.now() - started) / 1000);
-      ta.placeholder = `Recording… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Tap stop to send`;
-      if (Date.now() - started > MAX_RECORDING_MS) rec?.stop();
-    };
-    tick(); timer = setInterval(tick, 500);
+// ---------- push-to-talk ----------
+//
+// The mic button: hold it (or Space, on a computer) to talk and let go to
+// send; tap it to record a voice message and tap again to send. Either
+// way the recording goes up as a file, the server puts its transcript in
+// its place, and Patch's spoken reply plays as it arrives, a sentence or
+// so at a time. Talking again stops it.
+
+const HOLD_MS = 350;       // pressed longer than this: push-to-talk
+const MIN_RECORDING_MS = 500;
+// A moment of silence, played while the button is pressed so the browser
+// lets the reply's audio play later without another tap (iOS).
+const SILENCE = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+const R = {
+  rec: null, stream: null, chunks: [], type: '', started: 0,
+  starting: false,  // waiting for the microphone
+  pressed: 0,       // when the button (or Space) went down; 0 = up
+  holding: false,   // this recording is push-to-talk: it ends on release
+  cancel: false,    // drop the recording once the microphone is on
+  timer: 0,
+  ta: () => null,   // the composer's text box, for the recording clock
+  done: null,       // what to do with a tap-to-record recording
+};
+
+// What Patch says back to a recording: the parts of its spoken reply,
+// played in order.
+const T = { audio: null, from: Infinity, queue: [], playing: false };
+
+let $said;
+function announce(text) {
+  if (!$said) { $said = h('div.sr-only', { role: 'status', 'aria-live': 'polite' }); document.body.append($said); }
+  $said.textContent = text;
+}
+
+function paintMics() {
+  const on = !!R.rec || R.starting;
+  const label = R.holding ? 'Talking: let go to send' : on ? 'Stop and send the voice message' : 'Talk to Patch: hold to talk, or tap to record a voice message';
+  for (const b of document.querySelectorAll('button.mic')) {
+    b.classList.toggle('recording', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.replaceChildren(icon(on && !R.holding ? 'stop' : 'mic'));
+  }
+  const ta = R.ta();
+  if (!ta) return;
+  if (!on) { ta.placeholder = ta.dataset.placeholder || ta.placeholder; return; }
+  ta.dataset.placeholder ||= ta.placeholder;
+  const sec = Math.floor((Date.now() - (R.started || Date.now())) / 1000);
+  const t = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  ta.placeholder = R.holding ? `Listening… ${t}. Let go to send` : `Recording… ${t}. Tap stop to send`;
+}
+
+async function startRecording() {
+  R.starting = true; R.cancel = false; paintMics();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { R.starting = false; R.holding = false; paintMics(); return toast('Microphone not available. Check the browser’s permission for this site.'); }
+  const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+  let rec;
+  try { rec = new MediaRecorder(stream, type ? { mimeType: type } : {}); }
+  catch { stream.getTracks().forEach((t) => t.stop()); R.starting = false; R.holding = false; paintMics(); return toast('This browser can’t record audio.'); }
+  R.starting = false;
+  if (R.cancel) {
+    // Let go while the browser asked for the microphone: nothing was said.
+    stream.getTracks().forEach((t) => t.stop());
+    R.holding = false; paintMics();
+    return announce('Microphone ready. Hold the button to talk.');
+  }
+  R.rec = rec; R.stream = stream; R.type = type; R.chunks = [];
+  rec.ondataavailable = (e) => { if (e.data.size) R.chunks.push(e.data); };
+  rec.onstop = () => finishRecording(rec);
+  rec.start();
+  R.started = Date.now();
+  announce(R.pressed ? 'Listening.' : 'Recording. Press the mic again to send.');
+  clearInterval(R.timer);
+  R.timer = setInterval(() => { paintMics(); if (Date.now() - R.started > MAX_RECORDING_MS) R.rec?.stop(); }, 500);
+  paintMics();
+}
+
+function finishRecording(rec) {
+  R.stream?.getTracks().forEach((t) => t.stop());
+  clearInterval(R.timer);
+  const mime = (rec.mimeType || R.type || 'audio/webm').split(';')[0];
+  const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+  const long = Date.now() - R.started > MIN_RECORDING_MS;
+  const chunks = R.chunks, held = R.holding, cancelled = R.cancel;
+  Object.assign(R, { rec: null, stream: null, chunks: [], started: 0, holding: false, cancel: false });
+  paintMics();
+  if (cancelled) return announce('Recording discarded.');
+  if (!long || !chunks.length) return announce(held ? 'Too short to send. Hold the button while you talk.' : 'Too short to send.');
+  const file = new File(chunks, `voice message.${ext}`, { type: mime });
+  listenForReply();
+  announce('Sent. Waiting for Patch.');
+  if (held || !R.done) send(S.chat, '', [file]); else R.done(file);
+}
+
+// pressTalk: the mic button, or Space, went down.
+function pressTalk() {
+  if (R.pressed) return;
+  if (R.rec || R.starting) { // tap-to-record: this press ends it
+    if (R.rec && !R.holding) R.rec.stop();
+    return;
+  }
+  stopReplyAudio();
+  primeAudio();
+  R.pressed = Date.now();
+  R.holding = false;
+  startRecording();
+}
+
+// releaseTalk: it came up. Held long enough, it was push-to-talk: send.
+// A tap leaves the recording running until the next tap.
+function releaseTalk() {
+  if (!R.pressed) return;
+  primeAudio(); // on phones the release, not the press, lets audio play
+  const held = Date.now() - R.pressed >= HOLD_MS;
+  R.pressed = 0;
+  if (!held) { if (R.rec || R.starting) announce('Recording. Press the mic again to send.'); else paintMics(); return; }
+  if (R.starting) { R.cancel = true; return; }
+  if (R.rec) { R.holding = true; R.rec.stop(); }
+}
+
+// While held past HOLD_MS, the button shows it's push-to-talk.
+setInterval(() => { if (R.pressed && !R.holding && (R.rec || R.starting) && Date.now() - R.pressed >= HOLD_MS) { R.holding = true; paintMics(); announce('Listening. Let go to send.'); } }, 100);
+
+// micButton is the mic in the composer. Its state lives in R, so a
+// re-render mid-recording keeps the recording.
+function micButton(textarea, done) {
+  R.ta = textarea; R.done = done;
+  const btn = h('button.tool.mic', { type: 'button' }, icon('mic'));
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); // no focus change, text selection or long-press menu
+    try { btn.setPointerCapture(e.pointerId); } catch { /* gone */ }
+    pressTalk();
   });
+  btn.addEventListener('pointerup', releaseTalk);
+  btn.addEventListener('pointercancel', releaseTalk);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) pressTalk();
+  });
+  btn.addEventListener('keyup', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault(); e.stopPropagation();
+    releaseTalk();
+  });
+  queueMicrotask(paintMics);
   return btn;
 }
 
+// The button may be re-rendered while held: let go anywhere still counts.
+window.addEventListener('pointerup', releaseTalk);
+window.addEventListener('blur', releaseTalk);
+
+// primeAudio plays a moment of silence on the reply player from inside
+// the press, so its audio can start on its own later.
+function primeAudio() {
+  if (!T.audio) {
+    T.audio = new Audio();
+    T.audio.addEventListener('ended', playNextPart);
+    T.audio.addEventListener('error', playNextPart);
+    T.audio.addEventListener('timeupdate', () => { if (T.playing) { S.speakUntil = Date.now() + 600; wakeTile(); } });
+  }
+  if (!T.playing) { T.audio.src = SILENCE; T.audio.play().catch(() => { /* not allowed yet */ }); }
+}
+
+// listenForReply: replies after now are played as their audio arrives.
+function listenForReply() {
+  T.from = S.latest.get(S.chat)?.id || 0;
+}
+
+function stopReplyAudio() {
+  const was = T.playing;
+  T.queue = []; T.playing = false; T.from = Infinity;
+  if (T.audio && !T.audio.paused) T.audio.pause();
+  for (const el of players.values()) if (!el.paused) el.pause();
+  S.speakUntil = 0;
+  if (was) announce('Stopped.');
+}
+
+function queueReplyPart(chat, id, part) {
+  if (chat !== S.chat || id <= T.from || !T.audio) return;
+  T.queue.push(`/api/chats/${encodeURIComponent(chat)}/messages/${id}/audio?part=${part}`);
+  if (!T.playing) playNextPart();
+}
+
+function playNextPart() {
+  if (!T.playing && !T.queue.length) return;
+  const next = T.queue.shift();
+  if (!next) { T.playing = false; announce('Patch finished speaking.'); renderStageChrome(); return; }
+  if (!T.playing) announce('Patch is speaking. Press the mic to interrupt.');
+  T.playing = true;
+  T.audio.src = next;
+  T.audio.play().catch(() => { T.playing = false; T.queue = []; });
+}
 
 // cronText reads the common cron shapes aloud; anything else stays as is.
 function cronText(spec) {
@@ -1812,7 +1979,7 @@ function connect() {
     else if (ev.type === 'typing') onTyping(ev.chat);
     else if (ev.type === 'deleted') onDeleted(ev.chat, ev.id);
     else if (ev.type === 'sprigs') onRoster();
-    else if (ev.type === 'audio') onAudio(ev.chat, ev.id);
+    else if (ev.type === 'audio') onAudio(ev.chat, ev.id, ev.part || 0);
   };
 }
 
@@ -1835,7 +2002,14 @@ function onMessage(chat, m) {
   const c = S.chats.get(chat);
   // Keep it even while the chat's first load (or a retry) is in flight:
   // loadChat merges what arrived here with its snapshot by id.
-  if (c && !c.messages.some((x) => x.id === m.id)) {
+  const had = c?.messages.find((x) => x.id === m.id);
+  if (had) {
+    // Already here: an update, such as the words of a recording.
+    Object.assign(had, m);
+    renderFeed(chat);
+    return;
+  }
+  if (c) {
     // Replace the optimistic copy of our own message if it's still there.
     const i = m.role === 'user' ? c.messages.findIndex((x) => x.pending && x.content === m.content) : -1;
     if (i >= 0) c.messages.splice(i, 1, m); else c.messages.push(m);
@@ -1912,11 +2086,18 @@ document.addEventListener('keydown', (e) => {
     $bar?.querySelector('textarea')?.focus();
   } else if (e.key === 'Escape' && S.panel) {
     setPanel(S.panel);
+  } else if (e.code === 'Space' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !MOBILE.matches && canRecord() && S.chat
+    && !/^(BUTTON|A|SUMMARY|AUDIO)$/.test(document.activeElement?.tagName)) {
+    // Hold Space to talk, as with the mic button.
+    e.preventDefault();
+    if (!e.repeat) pressTalk();
   } else if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
     const p = { c: 'chat', l: 'lab', r: 'routines', m: 'memory' }[e.key];
     if (p) { e.preventDefault(); setPanel(p); }
   }
 });
+
+document.addEventListener('keyup', (e) => { if (e.code === 'Space') releaseTalk(); });
 
 MOBILE.addEventListener('change', () => { if (S.me) renderShell(); });
 

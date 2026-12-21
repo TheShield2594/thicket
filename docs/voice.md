@@ -134,6 +134,37 @@ messages.
 - It needs the internet only to download models. Once they're in the
   volume you can take it off the default network.
 
+## Talking in the web app
+
+The microphone in the web app's bar is push-to-talk:
+
+- **Hold it to talk, let go to send.** On a computer, holding **Space**
+  does the same while you're not typing in the text box. On a keyboard,
+  focus the button and hold Space or Enter.
+- **Tap it** instead to record a voice message: tap again to send it.
+- What you said shows in the chat as text, tagged *spoken*, once it's
+  transcribed. Patch answers it like anything you typed.
+- The reply's text appears as usual, and its audio plays on its own as it
+  arrives. It's read out a sentence or so at a time, so the first sentence
+  plays while the rest is still being made.
+- **Talking again stops it**: press the microphone (or Space) while Patch
+  is speaking and it goes quiet. Playing an older reply stops it too.
+- The button says what it does and its state is announced to screen
+  readers (listening, sent, speaking, stopped).
+
+The browser asks for the microphone the first time. Installed as an app
+(PWA) on a phone it works the same; the first press after the browser
+asks only turns the microphone on: hold again to talk.
+
+**Recordings aren't kept.** The audio you send is held in memory until
+it's transcribed and then dropped: what's stored is the transcript, as an
+ordinary message, so history, memory review and message retention
+(`THICKET_MESSAGE_RETENTION`) treat it like typed text. To keep the
+recordings too, turn on `voice.keep_audio` (Settings → Voice). They're
+then kept with their message, playable by you only, and go when message
+retention removes the message. Spoken replies are kept with their
+message in the same way.
+
 ## Settings
 
 | Setting | Default | |
@@ -142,6 +173,7 @@ messages.
 | `transcribe_url` | | an OpenAI-compatible speech-to-text server, e.g. `http://192.168.1.20:7071/v1` |
 | `transcribe_model` | `google/gemini-3.8-flash` | OpenRouter's model for voice messages; with `transcribe_url`, the model name sent if changed |
 | `speech_url`, `speech_model`, `speech_voice` | | see [Speaking out loud](characters.md#speaking-out-loud) |
+| `voice.keep_audio` | `false` | keep the recordings people send from the web app with their message; off, only the transcript is kept |
 
 The voice service's own variables are in
 [plugins/voice/README.md](../plugins/voice/README.md).

@@ -51,6 +51,11 @@ type Incoming struct {
 	// ReplyTo is the platform id of the message this one replies to, if
 	// any ("forget this", "pin this" in reply to a message).
 	ReplyTo string
+	// Transcribed, when set, is told what the person said in the voice
+	// messages of this message (secrets redacted), once they are
+	// transcribed and before the reply: the web app shows the words in
+	// place of the recording.
+	Transcribed func(ctx context.Context, text string)
 }
 
 // Attachment is a file sent with a message. URL must be https and is
@@ -104,6 +109,17 @@ type Voice struct {
 	// With is the platform id of the text message this goes with, when
 	// the channel said (Poster); adapters may attach the audio to it.
 	With string
+	// Part is which part of the reply this is, from 0, for a channel
+	// that speaks in parts (PartSpeaker). Parts are sent in order.
+	Part int
+}
+
+// PartSpeaker is implemented by channels that play a spoken reply as it
+// is made, a sentence or so at a time (the web app): the first sentence
+// is read out while the rest is still being made. Parts always go with
+// a text message (Voice.With).
+type PartSpeaker interface {
+	SpeaksInParts() bool
 }
 
 // VoiceSender is implemented by channels that can post a spoken reply:

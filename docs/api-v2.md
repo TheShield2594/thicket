@@ -31,9 +31,15 @@ thread, `<user id>.all` for the room where sprigs are named.
 | `POST /api/v2/chats/{chat}/messages` | `{"text": "…"}`, or a multipart form with `text` and `file` parts (images, PDFs, voice messages) |
 | `DELETE /api/v2/chats/{chat}/messages/{id}` | delete |
 | `POST /api/v2/chats/{chat}/messages/{id}/pin` | `{"pinned": true}` |
-| `GET /api/v2/chats/{chat}/messages/{id}/audio` | a spoken reply's audio, for messages with `"audio": true` |
+| `GET /api/v2/chats/{chat}/messages/{id}/audio?part=N` | a message's audio, for messages with `"audio": true`: part `N` of `audio_parts` (from 0; the first when left out). A spoken reply comes a sentence or so at a time; play the parts in order |
 | `PUT /api/v2/sprigs/{id}/voice` | `{"mode": "brief" \| "full" \| "off"}`: how this sprig speaks to you |
-| `GET /api/v2/events` | server-sent events: new messages, typing, deletions, `audio` (a spoken reply was added to message `id`) |
+| `GET /api/v2/events` | server-sent events: new messages, typing, deletions, `audio` (part `part` of a spoken reply was added to message `id`; parts come in order) |
+
+A message made of recordings only is something the person said: once
+it's transcribed, a `message` event with the same `id` carries the
+transcript as its `content` and `"spoken": true`. Replace the copy you
+have. The recording itself is kept (as the message's audio) only with the
+`voice.keep_audio` setting.
 
 Replies arrive on the event stream (or poll the history). Each sprig in
 `/me` has `speaks` (`never`, `when_spoken_to`, `always`) and `voice_mode`

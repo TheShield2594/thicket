@@ -4,8 +4,19 @@ All notable changes are listed here. Thicket uses small releases and
 versioned database migrations; upgrades never require manual steps unless
 stated.
 
-## Unreleased: the homelab bot, kill switch, sandboxing, sprig owners, "remember this" and presence (schema v36)
+## Unreleased: the homelab bot, kill switch, sandboxing, sprig owners, "remember this" and presence (schema v37)
 
+- **Push-to-talk in the web app.** Hold the microphone (or Space) to
+  talk and let go to send; Patch's spoken reply plays on its own as it
+  arrives, a sentence or so at a time, and talking again stops it. What
+  you said is kept as a transcript, tagged spoken; the recording is
+  dropped unless you turn on `voice.keep_audio`. The audio endpoint takes
+  `?part=N` for replies that come in parts. See
+  [Talking in the web app](docs/voice.md#talking-in-the-web-app).
+- **The sandbox image is on Debian 13 (trixie).** Debian 12's sqlite,
+  zlib and expat carry critical and high CVEs with no bookworm fix; the
+  newer base clears them. Python is 3.13 now; packages a sprig installed
+  with pip into the kept home folder for 3.11 need installing again.
 - **Patch fixes what fell over, on their own.** New recovery tools
   (`docker_container_recover`, `proxmox_guest_recover`,
   `truenas_app_recover`) only start, restart or redeploy, at most 3 times
