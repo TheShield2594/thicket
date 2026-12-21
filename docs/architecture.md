@@ -62,7 +62,10 @@ internal/avatar      parametric SVG avatars with CSS-animated states
      annotations, or a parse-only call to the cheap model when the model
      read it natively) is stored as a `document` message, capped at
      `document_chars` (default 20,000; 0 keeps none and skips the parse
-     call), so follow-up turns can use it. Memory review
+     call), so follow-up turns can use it. Images are kept the same way:
+     the newest is saved under the data dir with an `image` marker row and
+     re-sent with the next few replies (`image_turns`, default 4; 0 keeps
+     nothing). Memory review
      skips documents. A model that refuses images or PDFs gets the turn
      again without them.
 3. The turn: system prompt (identity, voice, roster, relevant memories,

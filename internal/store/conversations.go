@@ -25,7 +25,7 @@ type Conversation struct {
 type Message struct {
 	ID             int64
 	ConversationID int64
-	Role           string // user | assistant | event | document
+	Role           string // user | assistant | event | document | image
 	Character      string
 	Content        string
 	CreatedAt      time.Time
@@ -187,6 +187,20 @@ func (s *Store) PruneMessages(ctx context.Context, retention time.Duration) (int
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// ConversationExists reports whether the conversation is still stored —
+// false once retention has deleted it, so its kept images can be removed.
+func (s *Store) ConversationExists(ctx context.Context, id int64) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM conversations WHERE id = ?`, id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // LastUserMessageAt is the last time a user wrote anything anywhere.

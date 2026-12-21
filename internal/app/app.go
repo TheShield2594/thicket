@@ -709,6 +709,7 @@ func (a *App) maintenance(ctx context.Context) {
 		if _, err := a.DB.PruneMessages(ctx, a.Cfg.MessageRetention); err != nil {
 			a.Log.Error("prune messages", "err", err)
 		}
+		a.sweepImages(ctx) // kept images go with their conversation
 		if err := a.DB.PruneWeb(ctx, a.Cfg.MessageRetention); err != nil {
 			a.Log.Error("prune web", "err", err)
 		}

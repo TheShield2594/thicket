@@ -391,6 +391,7 @@ func (e *Engine) handle(ctx context.Context, in channel.Incoming) error {
 		ch.Typing(ctx, in.ChatID)
 	}
 	t := &turn{user: user, char: char, chatRef: in.ChatRef(), conv: conv, isDM: in.IsDM, query: query, images: media.images, pdfs: media.pdfs, pdfPages: media.pdfPages, localDocs: media.localDocs, localText: media.localText, userMsgID: msgID, spokenTo: media.spoken, said: in.Text}
+	e.keepImages(ctx, t, media)
 	if in.NoApprovals {
 		t.addTaint(agentSource)
 	}

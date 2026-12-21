@@ -227,7 +227,8 @@ cookies (`Secure` over HTTPS).
 - Send pictures, PDFs and text files (from the web app too). Sprigs look at images (the chat
   model needs vision, as the defaults have), read PDFs (up to 2 per
   message, 10 MB and 50 pages each; 2 MB if its pages can't be counted) and text files such as notes, CSVs or
-  logs. Images are seen for that reply only. A PDF's text (its first
+  logs. The newest image is re-sent with the next few messages (the `image_turns` setting), so follow-up
+  questions can still see it. A PDF's text (its first
   20,000 characters, the `document_chars` setting) is kept for follow-up questions until the
   conversation goes quiet; text files stay in the conversation like any
   message. Other files (Word documents, for example) are passed on by
@@ -360,6 +361,7 @@ by asking Patch (as the owner), and the chat value wins.
 | `THICKET_IDLE_AFTER` | `20m` | quiet time before a conversation is reviewed for memories |
 | `history_tokens` *chat only* | automatic | how much of the conversation each reply includes; older parts of long conversations are summarised |
 | `document_chars` *chat only* | `20000` | how much of a PDF's text is kept for follow-up questions (0 = none); it's re-sent with every later reply |
+| `image_turns` *chat only* | `4` | how many of the most recent messages an image is re-sent with, so follow-up questions can still see it (0 = never) |
 | `THICKET_MESSAGE_RETENTION` | `720h` (30 days) | how long raw chat history is kept after review |
 | `THICKET_DATA_DIR` | `/data` (Docker) | database, characters, backups |
 | `THICKET_HTTP_ADDR` | `:8080` | the web app, `/dashboard`, `/health`, `/avatars/`, `/hooks/` and `/api/v1/` |

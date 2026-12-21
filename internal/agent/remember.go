@@ -143,6 +143,8 @@ func (e *Engine) messageMemory(user *store.User, m *store.Message) (content, ref
 		return saidBy("", e.charName(m.Character)) + quoteFull(m.Content), ""
 	case "document":
 		return "", "That's a file, which is too long to keep as a memory. Tell me what about it to remember (\"remember this: …\")."
+	case "image":
+		return "", "That's an image, which I can't keep as a memory. Tell me what about it to remember (\"remember this: …\")."
 	}
 	return "", "That's one of Thicket's own notes, which I can't keep as a memory."
 }

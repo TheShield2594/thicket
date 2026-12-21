@@ -52,7 +52,7 @@ func (e *Engine) historyBudget(ctx context.Context, t *turn) int {
 // the prompt.
 func historySize(h store.Message, newest bool) int {
 	n := len(h.Content)
-	if h.Role != "document" && !newest && n > 4000 {
+	if h.Role != "document" && h.Role != "image" && !newest && n > 4000 {
 		n = 4000
 	}
 	return n + 40 // role, name, framing
@@ -141,6 +141,8 @@ func (e *Engine) maybeCompact(ctx context.Context, t *turn) {
 		case "document":
 			name, text, _ := strings.Cut(content, "\n")
 			fmt.Fprintf(&b, "[The user sent the document %s]: %s\n", name, wrapUntrusted("pdf "+name, text))
+		case "image":
+			fmt.Fprintf(&b, "[The user sent the image %s]\n", content)
 		case "event":
 			fmt.Fprintf(&b, "[Thicket note]: %s\n", content)
 		}
