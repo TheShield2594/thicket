@@ -692,16 +692,9 @@ func (a *Adapter) post(w http.ResponseWriter, r *http.Request, u *store.User) {
 	in := channel.Incoming{Channel: ChannelName, ChatID: chatID, MessageID: strconv.FormatInt(m.ID, 10),
 		UserID: strconv.FormatInt(u.ID, 10), UserName: name, Text: text, IsDM: true, UserRef: u.ID, Character: sprig, Attachments: atts}
 	if voiceOnly(text, atts) {
-		// Said, not typed: the message becomes its transcript. The
-		// recording is kept only when the install asks for it.
-		if a.KeepAudio != nil && a.KeepAudio(r.Context()) && len(atts) == 1 {
-			if body, ct, err := atts[0].Open(r.Context(), maxUploadBytes); err == nil {
-				if err := a.DB.AddWebAudio(r.Context(), m.ID, 0, ct, body); err != nil {
-					a.Log.Warn("couldn't keep a recording", "err", err)
-				}
-			}
-		}
-		in.Transcribed = func(ctx context.Context, said string) { a.transcribed(ctx, u.ID, chatID, m.ID, said) }
+		// Said, not typed: once heard, the message becomes its transcript,
+		// and the recordings are kept if the install asks for it.
+		in.Transcribed = func(ctx context.Context, said string) { a.transcribed(ctx, u.ID, chatID, m.ID, said, atts) }
 	}
 	go h(runCtx, in) // the turn outlives this request
 	writeJSON(w, http.StatusOK, map[string]any{"message": m})

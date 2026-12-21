@@ -35,6 +35,7 @@ const S = {
   labBusy: false,
   speakUntil: 0,      // the mouth moves until then
   caption: null,      // the message shown as captions
+  deleted: new Set(), // ids of messages deleted here: a late update can't bring one back
 };
 
 // ---------- small helpers ----------
@@ -1086,7 +1087,8 @@ function onAudio(chat, id, part = 0) {
   if (!m) return;
   m.audio = true;
   m.audio_parts = Math.max(m.audio_parts || 1, part + 1);
-  players.get(id)?.dispatchEvent(new Event('parts'));
+  const el = players.get(id);
+  if (el) el.parts = Math.max(el.parts || 1, m.audio_parts);
   if (part === 0) renderFeed(chat);
 }
 
@@ -1622,16 +1624,23 @@ function voicePlayer(m, s) {
   let el = players.get(m.id);
   if (!el) {
     const url = (part) => `/api/chats/${encodeURIComponent(m.chat)}/messages/${m.id}/audio?part=${part}`;
-    let part = 0, parts = m.audio_parts || 1;
+    let part = 0;
     el = h('audio.voice', { controls: true, preload: 'none', 'aria-label': s.name === 'Your recording' ? s.name : `${s.name}, spoken`, src: url(0) });
-    el.addEventListener('parts', () => { parts = Math.max(parts, m.audio_parts || 1); });
-    el.addEventListener('play', () => { if (T.playing) { T.queue = []; T.playing = false; T.audio.pause(); } });
+    // Played by hand: the reply that was playing on its own stops, and
+    // so do its parts still to come.
+    el.addEventListener('play', () => {
+      T.from = Infinity; T.queue = [];
+      if (T.playing) { T.playing = false; T.audio.pause(); }
+    });
     el.addEventListener('ended', () => {
-      parts = Math.max(parts, m.audio_parts || 1);
+      const parts = Math.max(el.parts || 1, el.message?.audio_parts || 1);
       if (part + 1 < parts) { part++; el.src = url(part); el.play().catch(() => {}); } else if (part) { part = 0; el.src = url(0); }
     });
     players.set(m.id, el);
   }
+  // A history reload replaces the message object: read the current one.
+  el.message = m;
+  el.parts = Math.max(el.parts || 1, m.audio_parts || 1);
   return el;
 }
 
@@ -1714,10 +1723,13 @@ function announce(text) {
 }
 
 function paintMics() {
-  const on = !!R.rec || R.starting;
-  const label = R.holding ? 'Talking: let go to send' : on ? 'Stop and send the voice message' : 'Talk to Patch: hold to talk, or tap to record a voice message';
+  // Waiting for the microphone (R.starting) isn't recording yet: nothing
+  // is captured until rec.start().
+  const on = !!R.rec;
+  const label = R.starting ? 'Waiting for the microphone…' : R.holding && on ? 'Talking: let go to send' : on ? 'Stop and send the voice message' : 'Talk to Patch: hold to talk, or tap to record a voice message';
   for (const b of document.querySelectorAll('button.mic')) {
     b.classList.toggle('recording', on);
+    b.classList.toggle('waiting', R.starting);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.setAttribute('aria-label', label);
     b.title = label;
@@ -1725,6 +1737,7 @@ function paintMics() {
   }
   const ta = R.ta();
   if (!ta) return;
+  if (R.starting) { ta.dataset.placeholder ||= ta.placeholder; ta.placeholder = 'Waiting for the microphone…'; return; }
   if (!on) { ta.placeholder = ta.dataset.placeholder || ta.placeholder; return; }
   ta.dataset.placeholder ||= ta.placeholder;
   const sec = Math.floor((Date.now() - (R.started || Date.now())) / 1000);
@@ -1753,7 +1766,7 @@ async function startRecording() {
   rec.onstop = () => finishRecording(rec);
   rec.start();
   R.started = Date.now();
-  announce(R.pressed ? 'Listening.' : 'Recording. Press the mic again to send.');
+  announce(R.holding ? 'Listening. Let go to send.' : R.pressed ? 'Listening.' : 'Recording. Press the mic again to send.');
   clearInterval(R.timer);
   R.timer = setInterval(() => { paintMics(); if (Date.now() - R.started > MAX_RECORDING_MS) R.rec?.stop(); }, 500);
   paintMics();
@@ -1797,13 +1810,17 @@ function releaseTalk() {
   primeAudio(); // on phones the release, not the press, lets audio play
   const held = Date.now() - R.pressed >= HOLD_MS;
   R.pressed = 0;
-  if (!held) { if (R.rec || R.starting) announce('Recording. Press the mic again to send.'); else paintMics(); return; }
+  if (!held) { if (R.rec) announce('Recording. Press the mic again to send.'); paintMics(); return; }
   if (R.starting) { R.cancel = true; return; }
   if (R.rec) { R.holding = true; R.rec.stop(); }
 }
 
 // While held past HOLD_MS, the button shows it's push-to-talk.
-setInterval(() => { if (R.pressed && !R.holding && (R.rec || R.starting) && Date.now() - R.pressed >= HOLD_MS) { R.holding = true; paintMics(); announce('Listening. Let go to send.'); } }, 100);
+setInterval(() => {
+  if (!R.pressed || R.holding || !(R.rec || R.starting) || Date.now() - R.pressed < HOLD_MS) return;
+  R.holding = true; paintMics();
+  if (R.rec) announce('Listening. Let go to send.'); // else startRecording says so once it is
+}, 100);
 
 // micButton is the mic in the composer. Its state lives in R, so a
 // re-render mid-recording keeps the recording.
@@ -1852,6 +1869,17 @@ function primeAudio() {
 // listenForReply: replies after now are played as their audio arrives.
 function listenForReply() {
   T.from = S.latest.get(S.chat)?.id || 0;
+}
+
+// stopTalk ends everything voice: a recording (dropped, not sent), the
+// reply playing and any player. For sign-out.
+function stopTalk() {
+  if (R.rec) { R.cancel = true; R.rec.stop(); } else if (R.starting) R.cancel = true;
+  R.pressed = 0;
+  stopReplyAudio();
+  if (T.audio) T.audio.removeAttribute('src');
+  for (const el of players.values()) { el.pause(); el.removeAttribute('src'); }
+  players.clear();
 }
 
 function stopReplyAudio() {
@@ -1999,6 +2027,7 @@ async function resync() {
 }
 
 function onMessage(chat, m) {
+  if (S.deleted.has(m.id)) return; // e.g. a transcript that raced its deletion
   const c = S.chats.get(chat);
   // Keep it even while the chat's first load (or a retry) is in flight:
   // loadChat merges what arrived here with its snapshot by id.
@@ -2035,6 +2064,7 @@ function onTyping(chat) {
 }
 
 function onDeleted(chat, id) {
+  S.deleted.add(id);
   const c = S.chats.get(chat);
   if (c) c.messages = c.messages.filter((m) => m.id !== id);
   S.audio.get(chat)?.delete(id);
@@ -2069,7 +2099,8 @@ function endSession() {
   clearTimeout(downTimer);
   S.session++;
   S.me = null; S.bot = null; S.chat = ''; S.lab = null;
-  [S.sprigs, S.chats, S.audio, S.typing, S.routines, S.proactive, S.detailsAt, S.drafts, S.latest].forEach((m) => m.clear());
+  stopTalk();
+  [S.sprigs, S.chats, S.audio, S.typing, S.routines, S.proactive, S.detailsAt, S.drafts, S.latest, S.deleted].forEach((m) => m.clear());
   $stage = $panel = $bar = null;
   if (tile.canvas) { tile.ro?.disconnect(); tile.canvas = null; }
   showSignedOut();

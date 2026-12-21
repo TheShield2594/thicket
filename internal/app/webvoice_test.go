@@ -222,6 +222,34 @@ func TestWebAppPushToTalk(t *testing.T) {
 	if code, body := audioOf(said.ID, ""); code != 200 || body != "webm bytes" {
 		t.Fatalf("kept recording served: %d %q", code, body)
 	}
+	// More than one recording: all kept, in order, as its parts.
+	send := func(files ...upload) store.WebMessage {
+		t.Helper()
+		before, _ := a.DB.WebMessages(ctx, chat, 0, 100)
+		if code, out := w.postFiles("/api/chats/"+chat+"/messages", "", files...); code != 200 {
+			t.Fatalf("post: %d %v", code, out)
+		}
+		var msgs []store.WebMessage
+		waitFor(t, "a spoken reply", func() bool {
+			msgs, _ = a.DB.WebMessages(ctx, chat, 0, 100)
+			return len(msgs) == len(before)+2 && msgs[len(msgs)-1].Audio
+		})
+		return msgs[len(before)]
+	}
+	said = send(upload{"one.webm", "audio/webm", "first take"}, upload{"two.ogg", "audio/ogg", "second take"})
+	if !said.Spoken || said.AudioParts != 2 {
+		t.Fatalf("two recordings: %+v", said)
+	}
+	if code, body := audioOf(said.ID, "?part=1"); code != 200 || body != "second take" {
+		t.Fatalf("second recording: %d %q", code, body)
+	}
+	// One not heard (the model refuses FLAC): the message keeps its file
+	// names, so the person sees which, and nothing is kept.
+	said = send(upload{"one.webm", "audio/webm", "heard"}, upload{"song.flac", "audio/flac", "not heard"})
+	if said.Spoken || said.Audio || !strings.Contains(said.Content, "song.flac") || !strings.Contains(said.Content, "one.webm") {
+		t.Fatalf("partly heard: %+v", said)
+	}
+
 	if err := a.DB.PruneWeb(ctx, -time.Hour); err != nil {
 		t.Fatal(err)
 	}
