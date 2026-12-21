@@ -364,9 +364,6 @@ func (e *Engine) handle(ctx context.Context, in channel.Incoming) error {
 		}
 		media = e.loadAttachments(ctx, in.Attachments)
 		typed += attachmentNotes(in.Attachments) + media.text
-		if in.Transcribed != nil && len(media.transcripts) > 0 {
-			in.Transcribed(ctx, strings.Join(media.transcripts, "\n"))
-		}
 	}
 	in.Text = strings.TrimSpace(typed)
 
@@ -381,6 +378,12 @@ func (e *Engine) handle(ctx context.Context, in channel.Incoming) error {
 	}
 	if err := e.paused(ctx, char.ID); err != nil {
 		return e.send(ctx, in.ChatRef(), host, pausedReply(err)) // the message isn't kept for later
+	}
+	// What was said, once the message is taken: only when every recording
+	// was heard, so a message that loses one keeps its file names and the
+	// person sees which wasn't.
+	if in.Transcribed != nil && media.allHeard {
+		in.Transcribed(ctx, strings.Join(media.transcripts, "\n"))
 	}
 	e.active.Store(in.ChatRef(), char.ID)
 	msgID, err := e.DB.AddMessageID(ctx, conv.ID, "user", "", in.Text)

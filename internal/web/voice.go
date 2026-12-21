@@ -42,9 +42,13 @@ func voiceOnly(text string, atts []channel.Attachment) bool {
 	return true
 }
 
-// transcribed puts what the person said in place of their recording:
-// the message is the transcript from now on, marked spoken.
-func (a *Adapter) transcribed(ctx context.Context, uid int64, chatID string, id int64, said string) {
+// transcribed puts what the person said in place of their recordings:
+// the message is the transcript from now on, marked spoken. With
+// voice.keep_audio, the recordings are kept with it, in order, as its
+// audio parts. This runs only once the engine has taken the message and
+// heard every recording (each within its size limit), so nothing is
+// stored for a message it turned away.
+func (a *Adapter) transcribed(ctx context.Context, uid int64, chatID string, id int64, said string, recordings []channel.Attachment) {
 	said = strings.TrimSpace(said)
 	if said == "" {
 		return
@@ -52,6 +56,9 @@ func (a *Adapter) transcribed(ctx context.Context, uid int64, chatID string, id 
 	if err := a.DB.SetWebTranscript(ctx, chatID, id, said); err != nil {
 		a.Log.Warn("couldn't store a transcript", "err", err)
 		return
+	}
+	if a.KeepAudio != nil && a.KeepAudio(ctx) {
+		a.keepRecordings(ctx, id, recordings)
 	}
 	m, err := a.DB.WebMessageByID(ctx, chatID, id)
 	if err != nil {
@@ -104,6 +111,27 @@ func (a *Adapter) SendVoice(ctx context.Context, chatID string, p channel.Person
 	m.Audio, m.AudioParts = true, 1
 	a.publish(uid, Event{Type: "message", Chat: chatID, Message: &m})
 	return []string{strconv.FormatInt(m.ID, 10)}, nil
+}
+
+// keepRecordings stores a message's recordings as its audio parts 0, 1,
+// ... (contiguous: a player plays parts up to the count stored). One that
+// can't be read or stored is skipped, and logged.
+func (a *Adapter) keepRecordings(ctx context.Context, id int64, recordings []channel.Attachment) {
+	part := 0
+	for _, at := range recordings {
+		body, ct, err := at.Open(ctx, maxUploadBytes)
+		if err == nil {
+			if ct == "" {
+				ct = "application/octet-stream"
+			}
+			err = a.DB.AddWebAudio(ctx, id, part, ct, body)
+		}
+		if err != nil {
+			a.Log.Warn("couldn't keep a recording", "message", id, "err", err)
+			continue
+		}
+		part++
+	}
 }
 
 // audio serves a part of a message's audio (?part=N, from 0; the first

@@ -52,9 +52,9 @@ type Incoming struct {
 	// any ("forget this", "pin this" in reply to a message).
 	ReplyTo string
 	// Transcribed, when set, is told what the person said in the voice
-	// messages of this message (secrets redacted), once they are
-	// transcribed and before the reply: the web app shows the words in
-	// place of the recording.
+	// messages of this message (secrets redacted), once every one of them
+	// is transcribed and before the reply: the web app shows the words in
+	// place of the recordings. It isn't called if any wasn't heard.
 	Transcribed func(ctx context.Context, text string)
 }
 

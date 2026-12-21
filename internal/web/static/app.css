@@ -472,6 +472,7 @@ canvas.tile-canvas.pixelated { image-rendering: pixelated; image-rendering: cris
 .ctl.round, .box .tool { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: var(--text-2); border: 0; }
 .ctl.round:hover, .box .tool:hover { color: var(--text); background: var(--surface-3); }
 .box .tool.recording { color: var(--err); animation: rec 1.2s steps(2) infinite; }
+.box .tool.mic.waiting { opacity: 0.55; }
 /* Held to talk: no long-press menu, text selection or scrolling. */
 .box .tool.mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 @media (prefers-reduced-motion: reduce) { .box .tool.recording { animation: none; } }
