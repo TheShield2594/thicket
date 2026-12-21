@@ -132,8 +132,12 @@ type WebMessage struct {
 	// Pinned: the conversation message this is a copy of is pinned.
 	Pinned bool `json:"pinned,omitempty"`
 	// Audio: the message has a spoken version to play, served at
-	// .../messages/{id}/audio.
-	Audio bool `json:"audio,omitempty"`
+	// .../messages/{id}/audio?part=N, in AudioParts parts played in order.
+	Audio      bool `json:"audio,omitempty"`
+	AudioParts int  `json:"audio_parts,omitempty"`
+	// Spoken: the person said this (push-to-talk or a voice message);
+	// Content is the transcript.
+	Spoken bool `json:"spoken,omitempty"`
 }
 
 func (s *Store) AddWebMessage(ctx context.Context, userID int64, m WebMessage) (WebMessage, error) {
@@ -150,6 +154,13 @@ func (s *Store) AddWebMessage(ctx context.Context, userID int64, m WebMessage) (
 	return m, nil
 }
 
+// SetWebTranscript makes a web message the words the person said: its
+// content becomes the transcript and it is marked spoken.
+func (s *Store) SetWebTranscript(ctx context.Context, chatID string, id int64, transcript string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE web_messages SET content = ?, spoken = 1 WHERE chat_id = ? AND id = ?", s.clean(transcript), chatID, id)
+	return err
+}
+
 func (s *Store) DeleteWebMessage(ctx context.Context, chatID string, id int64) (bool, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM web_messages WHERE chat_id = ? AND id = ?", chatID, id)
 	if err != nil {
@@ -163,8 +174,9 @@ func (s *Store) DeleteWebMessage(ctx context.Context, chatID string, id int64) (
 const webPinned = `COALESCE((SELECT m.pinned FROM message_refs r JOIN messages m ON m.id = r.message_id
 	WHERE r.chat_ref = 'web:' || w.chat_id AND r.platform_id = CAST(w.id AS TEXT)), 0)`
 
-// webHasAudio is whether web message w has a spoken version to play.
-const webHasAudio = `EXISTS (SELECT 1 FROM web_audio a WHERE a.message_id = w.id)`
+// webHasAudio is how many parts of audio web message w has to play, and
+// whether it was spoken.
+const webHasAudio = `(SELECT COUNT(*) FROM web_audio a WHERE a.message_id = w.id), w.spoken`
 
 // WebMessageByID returns one message of a web chat.
 func (s *Store) WebMessageByID(ctx context.Context, chatID string, id int64) (*WebMessage, error) {
@@ -189,9 +201,10 @@ func scanWebMessages(rows *sql.Rows) ([]WebMessage, error) {
 	for rows.Next() {
 		var m WebMessage
 		var at int64
-		if err := rows.Scan(&m.ID, &m.ChatID, &m.Role, &m.Character, &m.Name, &m.Content, &at, &m.Pinned, &m.Audio); err != nil {
+		if err := rows.Scan(&m.ID, &m.ChatID, &m.Role, &m.Character, &m.Name, &m.Content, &at, &m.Pinned, &m.AudioParts, &m.Spoken); err != nil {
 			return nil, err
 		}
+		m.Audio = m.AudioParts > 0
 		m.CreatedAt = time.Unix(at, 0)
 		out = append(out, m)
 	}

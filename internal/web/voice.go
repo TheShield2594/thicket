@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/theshield2594/thicket/internal/channel"
 	"github.com/theshield2594/thicket/internal/character"
@@ -20,6 +21,44 @@ var _ channel.VoiceSender = (*Adapter)(nil)
 
 // SpeechFormat asks for MP3, which every browser plays.
 func (a *Adapter) SpeechFormat() string { return "mp3" }
+
+// SpeaksInParts: the app plays a spoken reply a part at a time as the
+// parts arrive (push-to-talk), so the first sentence is heard sooner.
+func (a *Adapter) SpeaksInParts() bool { return true }
+
+var _ channel.PartSpeaker = (*Adapter)(nil)
+
+// voiceOnly is a message that is only a recording: someone talking
+// (push-to-talk, or the record button), not typing.
+func voiceOnly(text string, atts []channel.Attachment) bool {
+	if text != "" || len(atts) == 0 {
+		return false
+	}
+	for _, at := range atts {
+		if !strings.HasPrefix(at.ContentType, "audio/") {
+			return false
+		}
+	}
+	return true
+}
+
+// transcribed puts what the person said in place of their recording:
+// the message is the transcript from now on, marked spoken.
+func (a *Adapter) transcribed(ctx context.Context, uid int64, chatID string, id int64, said string) {
+	said = strings.TrimSpace(said)
+	if said == "" {
+		return
+	}
+	if err := a.DB.SetWebTranscript(ctx, chatID, id, said); err != nil {
+		a.Log.Warn("couldn't store a transcript", "err", err)
+		return
+	}
+	m, err := a.DB.WebMessageByID(ctx, chatID, id)
+	if err != nil {
+		return // deleted meanwhile
+	}
+	a.publish(uid, Event{Type: "message", Chat: chatID, Message: m})
+}
 
 // SendVoice attaches a spoken reply to the text message it goes with, or
 // posts it as a message of its own when no message was named. If the
@@ -47,26 +86,29 @@ func (a *Adapter) SendVoice(ctx context.Context, chatID string, p channel.Person
 		if m.Role != "assistant" {
 			return nil, fmt.Errorf("web: message %d isn't a sprig's reply", id)
 		}
-		if err := a.DB.AddWebAudio(ctx, m.ID, ct, v.Audio); err != nil {
+		if err := a.DB.AddWebAudio(ctx, m.ID, v.Part, ct, v.Audio); err != nil {
 			return nil, err
 		}
 		m.Audio = true
-		a.publish(uid, Event{Type: "audio", Chat: chatID, Message: m, ID: m.ID})
+		m.AudioParts = max(m.AudioParts, v.Part+1)
+		a.publish(uid, Event{Type: "audio", Chat: chatID, Message: m, ID: m.ID, Part: v.Part})
 		return nil, nil
 	}
 	m, err := a.DB.AddWebMessage(ctx, uid, store.WebMessage{ChatID: chatID, Role: "assistant", Character: p.ID, Content: v.Text})
 	if err != nil {
 		return nil, err
 	}
-	if err := a.DB.AddWebAudio(ctx, m.ID, ct, v.Audio); err != nil {
+	if err := a.DB.AddWebAudio(ctx, m.ID, 0, ct, v.Audio); err != nil {
 		return nil, err
 	}
-	m.Audio = true
+	m.Audio, m.AudioParts = true, 1
 	a.publish(uid, Event{Type: "message", Chat: chatID, Message: &m})
 	return []string{strconv.FormatInt(m.ID, 10)}, nil
 }
 
-// audio serves a message's spoken reply.
+// audio serves a part of a message's audio (?part=N, from 0; the first
+// when not given): a spoken reply, or a recording kept with
+// voice.keep_audio.
 func (a *Adapter) audio(w http.ResponseWriter, r *http.Request, u *store.User) {
 	chatID := r.PathValue("chat")
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -74,7 +116,14 @@ func (a *Adapter) audio(w http.ResponseWriter, r *http.Request, u *store.User) {
 		writeErr(w, http.StatusNotFound, "no such message")
 		return
 	}
-	data, ct, err := a.DB.WebAudio(r.Context(), chatID, id)
+	part := 0
+	if p := r.URL.Query().Get("part"); p != "" {
+		if part, err = strconv.Atoi(p); err != nil || part < 0 {
+			writeErr(w, http.StatusBadRequest, "part must be a number from 0")
+			return
+		}
+	}
+	data, ct, err := a.DB.WebAudio(r.Context(), chatID, id, part)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "no audio for that message")
 		return

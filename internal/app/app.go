@@ -325,6 +325,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.Web.Digest = a.Engine
 	a.Web.BaseURL = cfg.WebBaseURL()
 	a.Web.Joined = a.Engine.WebJoined
+	a.Web.KeepAudio = func(ctx context.Context) bool { return a.Settings.Bool(ctx, "voice.keep_audio") }
 	a.channels = append(a.channels, a.Web)
 	for _, ch := range a.channels {
 		a.Engine.AddChannel(ch)

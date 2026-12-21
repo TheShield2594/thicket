@@ -97,7 +97,8 @@ Send a sprig a voice message (a Telegram voice note, a Discord audio
 file, or the web app's recorder) and, by default, it answers with one:
 the text reply first, then the same reply read aloud in its voice.
 Telegram gets a voice note, Discord an audio attachment, and the web app
-a player under the reply. `voice.speaks: always` has it answer out loud
+a player under the reply, which plays on its own after push-to-talk (see
+[Talking in the web app](voice.md#talking-in-the-web-app)). `voice.speaks: always` has it answer out loud
 every time; `never` keeps it to text. Scheduled jobs, check-ins and
 notices are never spoken.
 

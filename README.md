@@ -156,8 +156,10 @@ lab, whether they fix things on their own, how much they remember). The
 pill in the corner switches the look between Bayer 4×4, Bayer 8×8 and
 ASCII.
 
-Type or talk in the bar underneath (tap the microphone to send a voice
-message, or attach files with the paperclip). The buttons beside it open
+Type or talk in the bar underneath: hold the microphone (or Space, on a
+computer) to talk and let go to send, and Patch's answer is read out as
+it arrives; tap it instead to record a voice message, or attach files
+with the paperclip. See [Talking in the web app](docs/voice.md#talking-in-the-web-app). The buttons beside it open
 a panel: **Chat** (the whole conversation), **Lab** (what's wrong right
 now, with "Look into it" and "Fix it" on each issue, and every host,
 guest and pool), **Routines** (the issue watch and weekly review),

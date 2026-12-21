@@ -47,6 +47,8 @@ type Event struct {
 	Chat    string            `json:"chat,omitempty"`
 	Message *store.WebMessage `json:"message,omitempty"`
 	ID      int64             `json:"id,omitempty"`
+	// Part is which part of a message's audio arrived (audio events).
+	Part int `json:"part,omitempty"`
 }
 
 // Status is what the app shows about the rest of Thicket.
@@ -99,6 +101,10 @@ type Adapter struct {
 	// Digest is the weekly digest's schedule and each person's choice of
 	// it (the engine).
 	Digest DigestPrefs
+	// KeepAudio is whether recordings people send are kept with their
+	// message (the voice.keep_audio setting). Off, or nil: a recording is
+	// dropped once it's transcribed.
+	KeepAudio func(ctx context.Context) bool
 
 	onDelete func(ctx context.Context, d channel.Deletion)
 
@@ -685,6 +691,18 @@ func (a *Adapter) post(w http.ResponseWriter, r *http.Request, u *store.User) {
 	}
 	in := channel.Incoming{Channel: ChannelName, ChatID: chatID, MessageID: strconv.FormatInt(m.ID, 10),
 		UserID: strconv.FormatInt(u.ID, 10), UserName: name, Text: text, IsDM: true, UserRef: u.ID, Character: sprig, Attachments: atts}
+	if voiceOnly(text, atts) {
+		// Said, not typed: the message becomes its transcript. The
+		// recording is kept only when the install asks for it.
+		if a.KeepAudio != nil && a.KeepAudio(r.Context()) && len(atts) == 1 {
+			if body, ct, err := atts[0].Open(r.Context(), maxUploadBytes); err == nil {
+				if err := a.DB.AddWebAudio(r.Context(), m.ID, 0, ct, body); err != nil {
+					a.Log.Warn("couldn't keep a recording", "err", err)
+				}
+			}
+		}
+		in.Transcribed = func(ctx context.Context, said string) { a.transcribed(ctx, u.ID, chatID, m.ID, said) }
+	}
 	go h(runCtx, in) // the turn outlives this request
 	writeJSON(w, http.StatusOK, map[string]any{"message": m})
 }

@@ -86,16 +86,31 @@ func (e *Engine) speak(ctx context.Context, t *turn, reply string, with []string
 	if voice == "" {
 		voice = e.Settings.String(ctx, "speech_voice")
 	}
-	sp, err := e.Speech.Speak(ctx, llm.SpeechRequest{
-		Model: e.Settings.String(ctx, "speech_model"), Voice: voice, Input: text, Format: vs.SpeechFormat(),
-	})
+	// A channel that plays parts as they come (the web app) gets the first
+	// sentence on its own, so it is heard while the rest is made.
+	parts := []string{text}
+	if ps, ok := vs.(channel.PartSpeaker); ok && ps.SpeaksInParts() && len(with) > 0 {
+		parts = speechParts(text)
+	}
 	var ids []string
-	if err == nil {
-		v := channel.Voice{Audio: sp.Audio, Format: channel.VoiceFormat(sp.Audio, sp.ContentType), Text: text}
+	var err error
+	for i, part := range parts {
+		var sp *llm.Speech
+		sp, err = e.Speech.Speak(ctx, llm.SpeechRequest{
+			Model: e.Settings.String(ctx, "speech_model"), Voice: voice, Input: part, Format: vs.SpeechFormat(),
+		})
+		if err != nil {
+			break
+		}
+		v := channel.Voice{Audio: sp.Audio, Format: channel.VoiceFormat(sp.Audio, sp.ContentType), Text: part, Part: i}
 		if len(with) > 0 {
 			v.With = with[0]
 		}
-		ids, err = vs.SendVoice(ctx, chatID, e.persona(t.char), v)
+		var got []string
+		if got, err = vs.SendVoice(ctx, chatID, e.persona(t.char), v); err != nil {
+			break
+		}
+		ids = append(ids, got...)
 	}
 	if err != nil {
 		e.Log.Warn("spoken reply failed", "character", t.char.ID, "err", err)
@@ -106,6 +121,52 @@ func (e *Engine) speak(ctx context.Context, t *turn, reply string, with []string
 		}
 	}
 	return ids
+}
+
+const (
+	// firstPartMin: a first sentence shorter than this ("Sure.") takes the
+	// next one with it, so the first part isn't a blip.
+	firstPartMin = 24
+	// partMax is about how long the parts after the first are: a few
+	// sentences, so there are few requests but each comes back quickly.
+	partMax = 400
+)
+
+var sentenceEndRe = regexp.MustCompile(`[.!?…]+["'”’)\]]*\s+|\n+`)
+
+// speechParts splits text to read aloud into the parts made one after
+// another: the first sentence, then a few sentences at a time.
+func speechParts(text string) []string {
+	var sentences []string
+	rest := text
+	for {
+		loc := sentenceEndRe.FindStringIndex(rest)
+		if loc == nil {
+			break
+		}
+		sentences = append(sentences, rest[:loc[1]])
+		rest = rest[loc[1]:]
+	}
+	if strings.TrimSpace(rest) != "" {
+		sentences = append(sentences, rest)
+	}
+	var parts []string
+	cur := ""
+	for _, s := range sentences {
+		first := len(parts) == 0
+		if cur != "" && ((first && len(strings.TrimSpace(cur)) >= firstPartMin) || (!first && len(cur)+len(s) > partMax)) {
+			parts = append(parts, strings.TrimSpace(cur))
+			cur = ""
+		}
+		cur += s
+	}
+	if strings.TrimSpace(cur) != "" {
+		parts = append(parts, strings.TrimSpace(cur))
+	}
+	if len(parts) == 0 {
+		return []string{strings.TrimSpace(text)}
+	}
+	return parts
 }
 
 const briefPrompt = "You turn a chat reply into what its author would say out loud in a short voice note: one to three sentences, " +
