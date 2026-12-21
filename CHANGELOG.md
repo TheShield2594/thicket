@@ -6,6 +6,10 @@ stated.
 
 ## Unreleased: the homelab bot, kill switch, sandboxing, sprig owners, "remember this" and presence (schema v36)
 
+- **The sandbox image is on Debian 13 (trixie).** Debian 12's sqlite,
+  zlib and expat carry critical and high CVEs with no bookworm fix; the
+  newer base clears them. Python is 3.13 now; packages a sprig installed
+  with pip into the kept home folder for 3.11 need installing again.
 - **Patch fixes what fell over, on their own.** New recovery tools
   (`docker_container_recover`, `proxmox_guest_recover`,
   `truenas_app_recover`) only start, restart or redeploy, at most 3 times

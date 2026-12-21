@@ -9,7 +9,9 @@ COPY . .
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/thicket-sandbox ./cmd/thicket-sandbox
 
-FROM debian:bookworm-slim
+# Debian 13 (trixie): bookworm's sqlite (CVE-2025-7458), zlib
+# (CVE-2023-45853) and expat have criticals and highs Debian 12 won't fix.
+FROM debian:trixie-slim
 # upgrade: take Debian's security fixes now, not when the base image is next
 # republished.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
