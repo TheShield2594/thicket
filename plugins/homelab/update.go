@@ -58,7 +58,7 @@ func (i dockerImage) hasDigest(d string) bool {
 
 func (d *docker) image(ctx context.Context, ref string) (dockerImage, error) {
 	var i dockerImage
-	b, err := d.do(ctx, "GET", "/images/"+url.PathEscape(ref)+"/json", nil)
+	b, err := d.do(ctx, "GET", "/images/"+ref+"/json", nil)
 	if err != nil {
 		if strings.Contains(err.Error(), "(403)") {
 			return i, fmt.Errorf("docker host %s doesn't let the plugin read images: set IMAGES=1 on its docker-socket-proxy", d.host.Name)

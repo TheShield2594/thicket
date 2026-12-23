@@ -58,7 +58,11 @@ func (e *Engine) RunJob(ctx context.Context, j store.Job, runID int64) scheduler
 	// The worth-saying gate (worth.go): output with nothing new in it, or a
 	// rerun of what the sprig already said, is recorded as empty and never
 	// sent. The run keeps it as its output, so it can be read.
-	why := e.worthSaying(jctx, user, char, out, jobDraft(&j, t))
+	// A critical homelab problem is always worth saying.
+	why := ""
+	if j.Lab == nil || !j.Lab.Critical {
+		why = e.worthSaying(jctx, user, char, out, jobDraft(&j, t))
+	}
 	cost, _ = e.DB.JobSpendSince(context.WithoutCancel(ctx), j.ID, start.Add(-time.Second))
 	// The check can call a model: a stop or pause meanwhile still wins,
 	// so nothing goes out after it and the run says why.
@@ -113,13 +117,16 @@ func (e *Engine) JobFinished(ctx context.Context, j store.Job, res scheduler.Res
 		e.logActivity(ctx, "info", "job", char.ID, user.ID, fmt.Sprintf("job #%d %q ran", j.ID, j.Name), "")
 		// Job and trigger output is proactive: quiet hours and the daily
 		// budget may hold it for later (see gate.go).
-		if _, err := e.deliverProactive(ctx, user, char, res.Output, fmt.Sprintf("job:%d", j.ID), fmt.Sprintf("job “%s”", j.Name)); err != nil {
+		if err := e.deliverJob(ctx, user, char, j, res.Output); err != nil {
 			e.Log.Error("deliver job output", "job", j.ID, "err", err)
 			e.logActivity(ctx, "error", "job", char.ID, user.ID, fmt.Sprintf("job #%d ran but its message couldn't be delivered", j.ID), err.Error())
 			e.deadLetter(ctx, store.InboxItem{UserID: user.ID, Character: char.ID, Kind: store.InboxUndelivered, Ref: fmt.Sprintf("job:%d", j.ID),
 				Title: fmt.Sprintf("Job “%s” ran, but its message couldn't be delivered", j.Name), Detail: res.Output})
 		}
 	case "empty":
+		if j.Lab != nil && res.Output != "" {
+			_ = e.DB.AddLabNote(ctx, j.Lab.Incidents, "report", res.Output)
+		}
 		if res.Held != "" {
 			e.logActivity(ctx, "info", "job", char.ID, user.ID, fmt.Sprintf("job #%d %q ran: held back, %s", j.ID, j.Name, res.Held), truncate(res.Output, 200))
 			return
@@ -138,6 +145,11 @@ func (e *Engine) JobFinished(ctx context.Context, j store.Job, res scheduler.Res
 			kind, title = store.InboxInterrupted, fmt.Sprintf("Job “%s” was interrupted by a restart", j.Name)
 		}
 		e.deadLetter(ctx, store.InboxItem{UserID: user.ID, Character: char.ID, Kind: kind, Ref: fmt.Sprintf("job:%d", j.ID), Title: title, Detail: errText})
+		// The problem itself still has to reach the person.
+		if j.Lab != nil {
+			e.labAlert(ctx, user, char, j, "I couldn't look into it: "+shortErr(res.Err))
+			return
+		}
 		// Same error for the same job is reported at most every 6 hours.
 		key := fmt.Sprintf("jobfail:%d:%s", j.ID, truncate(errText, 80))
 		if ok, _ := e.DB.ClaimNotice(ctx, key, 6*time.Hour); !ok {

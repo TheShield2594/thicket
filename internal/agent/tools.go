@@ -67,6 +67,8 @@ type Tool struct {
 	// Autofix: one of Thicket's own plugins says this is a safe recovery
 	// the bot may run on its own while homelab.autofix is on.
 	Autofix bool
+	// Lab: only for the sprig that looks after the homelab.
+	Lab bool
 	// Remote is an integration tool's own name (Name is the model-facing
 	// mcp_<server>__<tool>).
 	Remote string
@@ -114,6 +116,11 @@ func (e *Engine) toolsFor(ctx context.Context, t *turn) map[string]*Tool {
 		if tool.SprigOwner && !t.user.IsAdmin() && !canManage(t.user, t.char) {
 			continue
 		}
+		if tool.Lab {
+			if lab, _ := e.homelabState(t.char); !lab {
+				continue
+			}
+		}
 		switch tool.Scope {
 		case "":
 		case "host":
@@ -133,6 +140,9 @@ func (e *Engine) toolsFor(ctx context.Context, t *turn) map[string]*Tool {
 		for _, st := range e.MCP.Tools() {
 			if !t.char.AllowsMCP(st.Server, st.Tool.Name) {
 				continue
+			}
+			if st.Server == labPlugin && st.Tool.Name == labSnapshotTool {
+				continue // for labwatch.go, not the model
 			}
 			if st.Exec && !execOK {
 				continue // granted, but its owner hasn't turned exec on
@@ -644,7 +654,7 @@ func (e *Engine) builtinTools() []*Tool {
 			AdminOnly:   true,
 			Run:         e.toolMemoryReviews,
 		},
-	}, e.digestTools()...)
+	}, append(e.digestTools(), e.labTools()...)...)
 }
 
 // --- memory tools ---

@@ -25,7 +25,7 @@ better.
 ## Positioning
 Runs entirely on the person's own server (one Go binary, one SQLite file),
 keeps the lab's keys in its own container, only restarts and starts
-things on its own (anything more asks), and remembers the lab and every incident across conversations.
+things on its own (updates, restore drills and anything more ask), and remembers the lab and every incident across conversations.
 
 ## Operating Context
 Used next to terminals, Proxmox/TrueNAS/Portainer UIs and compose files.

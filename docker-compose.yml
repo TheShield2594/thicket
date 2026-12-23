@@ -184,6 +184,19 @@ services:
       # Storage at or above this percent is reported (default 85).
       HOMELAB_STORAGE_WARN_PERCENT: ${HOMELAB_STORAGE_WARN_PERCENT:-}
       HOMELAB_READ_ONLY: ${HOMELAB_READ_ONLY:-}
+      # Checks from the outside in: does it load, answer, resolve? e.g.
+      # jellyfin=https://jellyfin.example.com, ssh=tcp://192.168.1.10:22
+      HOMELAB_CHECKS: ${HOMELAB_CHECKS:-}
+      # What needs what, so one failure is one alert, e.g.
+      # docker:media=proxmox:guest:101, docker:media=truenas
+      HOMELAB_DEPENDS: ${HOMELAB_DEPENDS:-}
+      # Issue ids never to report, e.g. proxmox:backup:*:disabled
+      HOMELAB_IGNORE: ${HOMELAB_IGNORE:-}
+      # Restore drills (asks first): restore a backup to a spare guest, boot
+      # it, delete it. Needs more rights than PVEAuditor: docs/homelab.md.
+      HOMELAB_RESTORE_DRILLS: ${HOMELAB_RESTORE_DRILLS:-}
+      HOMELAB_DRILL_STORAGE: ${HOMELAB_DRILL_STORAGE:-}
+      HOMELAB_DRILL_POOL: ${HOMELAB_DRILL_POOL:-}
     volumes:
       - homelab-auth:/plugin-auth:ro
     mem_limit: 128m
@@ -204,6 +217,7 @@ services:
   #   environment:
   #     CONTAINERS: 1
   #     INFO: 1
+  #     IMAGES: 1 # to find updates; installing one also needs POST: 1
   #     POST: 0
   #   volumes:
   #     - /var/run/docker.sock:/var/run/docker.sock:ro

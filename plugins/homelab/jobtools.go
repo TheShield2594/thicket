@@ -12,7 +12,9 @@ func (l *lab) jobAnswer(ctx context.Context, id string, wait time.Duration) (str
 	}
 	out := map[string]any{"job": j}
 	if j.State == jobRunning {
-		out["next"] = "still running: call homelab_job with this id until it ends, then tell the person how it went"
+		out["next"] = "still running: call homelab_job with this id until it ends, then tell the person how it went. If you have to stop first, say it's running: they hear how it ended either way"
+	} else {
+		l.jobs.told(id)
 	}
 	return asJSON(out)
 }

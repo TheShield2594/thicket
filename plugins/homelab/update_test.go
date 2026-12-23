@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -244,6 +245,31 @@ func TestUpdateRollsBack(t *testing.T) {
 		if is := l.jobs.issues(); len(is) != 1 || !strings.Contains(is[0].Summary, "back on the old image") {
 			t.Errorf("%s: %+v", name, is)
 		}
+	}
+}
+
+// While an update has the container on trial, nothing else touches it or
+// raises the alarm about it.
+func TestUpdateIsLeftAlone(t *testing.T) {
+	l, e := updateLab(t)
+	e.newDies = true
+	l.timing.poll = 300 * time.Millisecond
+	j, err := l.startUpdate(t.Context(), l.docker[0], "app", digestNew, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range (&server{lab: l}).tools() {
+		if x.name == "docker_container_recover" || x.name == "docker_container_action" {
+			if _, err := x.run(t.Context(), argReader{"container": "app", "action": "restart"}); !errors.Is(err, errUpdating) {
+				t.Errorf("%s during an update: %v", x.name, err)
+			}
+		}
+	}
+	if is := l.issues(t.Context()); len(is) != 0 {
+		t.Errorf("issues during an update: %+v", is)
+	}
+	if j, _ = l.jobs.wait(t.Context(), j.ID, 10*time.Second); j.State != jobRolledBack {
+		t.Errorf("%+v", j)
 	}
 }
 

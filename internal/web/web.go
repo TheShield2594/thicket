@@ -96,6 +96,8 @@ type Adapter struct {
 	PingEvery time.Duration
 	// Lab is the homelab snapshot for the call screen (nil: none).
 	Lab LabStatus
+	// LabHistory answers GET /api/lab/history (lab.go).
+	LabHistory LabHistory
 	// Memories serves the memory screen (the engine).
 	Memories MemoryKeeper
 	// Digest is the weekly digest's schedule and each person's choice of
@@ -334,6 +336,7 @@ func (a *Adapter) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/sprigs/{id}/voice", a.auth(a.setVoice))
 	mux.HandleFunc("GET /api/events", a.auth(a.events))
 	mux.HandleFunc("GET /api/lab", a.auth(a.lab))
+	mux.HandleFunc("GET /api/lab/history", a.auth(a.labHistory))
 	a.memoryRoutes(mux, "/api", a.auth)
 	return securityHeaders(mux)
 }

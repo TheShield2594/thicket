@@ -32,8 +32,12 @@ never see them.
 | `docker_logs` | The last lines it logged, filtered by text or time | no |
 | `docker_container_recover` | start or restart a container that's down or unhealthy | no ([on its own](#fixing-things-on-its-own)) |
 | `docker_container_action` | start, stop or restart a container | **yes** |
+| `docker_updates`, `docker_update_plan` | Which containers have a newer image; what one update would bring, with release notes and backup age | no |
+| `docker_container_update` | [Update one container](#safe-updates), and roll back if it doesn't stay up | **yes** |
 | `proxmox_nodes`, `proxmox_guests`, `proxmox_storage` | Nodes, VMs and LXCs, and storage, with usage | no |
 | `proxmox_failed_tasks` | Backups, replication and migrations that failed recently | no |
+| `proxmox_backups` | Backup jobs, guests no job covers, recent runs | no |
+| `proxmox_restore_drill` | [Prove a backup works](#restore-drills) (off until you turn it on) | **yes** |
 | `proxmox_guest_recover` | start a VM or container that's stopped | no ([on its own](#fixing-things-on-its-own)) |
 | `proxmox_guest_action` | start, shutdown, reboot or stop a VM or container | **yes** |
 | `truenas_pools`, `truenas_alerts` | ZFS pool health, how full, last scrub; TrueNAS's own alerts | no |
@@ -43,6 +47,9 @@ never see them.
 | `portainer_environments`, `portainer_stacks` | Portainer's environments and stacks | no |
 | `portainer_stack_file` | A stack's compose file, with passwords, tokens and keys hidden | no |
 | `portainer_stack_action` | start, stop or redeploy (pulling images) a stack | **yes** |
+| `homelab_checks` | Run the [outside-in checks](#checks-from-the-outside-in) now | no |
+| `homelab_job` | How a running update or drill is going | no |
+| `lab_history`, `lab_changes`, `lab_trends` | [The lab's history](#history): past problems, what changed, where disks are heading | no |
 
 Portainer's Docker environments also show up as Docker hosts, so the
 `docker_*` tools work on them too.
@@ -54,23 +61,65 @@ removes every tool that changes anything, recovery tools included.
 
 `homelab_issues` reports each of these:
 
-- a container that keeps restarting, is dead, stopped with a non-zero
+- a container that keeps restarting (also one that dies every few
+  minutes and looks fine in between), is dead, stopped with a non-zero
   exit code (137 is called out as a likely out-of-memory kill), or is
   failing its health check;
 - a Proxmox node that isn't online, storage that isn't available, a VM
   or container that's stopped but set to start at boot, an LXC root disk
-  filling up, a task that failed in the last 24 hours;
+  filling up, a task that failed in the last 24 hours, a backup job
+  that's switched off, and one that should have run but didn't;
 - a ZFS pool that isn't `ONLINE` and healthy, a scrub that found
   errors, TrueNAS alerts at warning level or above, and a TrueNAS app
   that crashed;
 - storage or a pool at `HOMELAB_STORAGE_WARN_PERCENT` (default 85%)
   as a warning, 95% as critical;
+- a [check](#checks-from-the-outside-in) that fails, or a certificate
+  about to expire;
+- an update or drill that failed;
 - any host the plugin can't reach.
 
 Each issue has a stable id, so a trigger fires once when a problem
 starts, not on every check. A one-off container that exited with code 0
 isn't an issue. To leave a container out entirely, give it the label
-`homelab.ignore=true`.
+`homelab.ignore=true`. To silence one kind of issue, list its id in
+`HOMELAB_IGNORE` (comma-separated, `*` matches anything):
+`proxmox:backup:*:disabled`.
+
+### One cause, one alert
+
+When the NAS goes down, everything on it goes down too. Patch reports the
+NAS once and lists what it took with it. Some links are worked out: a
+container needs its Docker host, a guest needs its node, and a Docker host
+needs the Proxmox guest with the same name. Add the others in
+`HOMELAB_DEPENDS`, as `what=needs`:
+
+```yaml
+HOMELAB_DEPENDS: "docker:media=proxmox:guest:101, docker:media=truenas, check:jellyfin=docker:media:jellyfin"
+```
+
+A target is the start of an issue's id: `docker:<host>`,
+`docker:<host>:<container>`, `proxmox:node:<name>`,
+`proxmox:guest:<vmid>`, `truenas`, `truenas:pool:<name>`, `portainer` or
+`check:<name>`.
+
+### Checks from the outside in
+
+A container can be "running" while its site is down. Checks look at it the
+way you do:
+
+```yaml
+HOMELAB_CHECKS: "jellyfin=https://jellyfin.example.com, dns=dns://192.168.1.2/example.com, ssh=tcp://192.168.1.10:22"
+```
+
+- `http://` and `https://`: the page answers with anything but a server
+  error (a login page counts as up). For `https`, the certificate must be
+  valid, and Patch warns before it expires. `https+insecure://` accepts a
+  self-signed one.
+- `tcp://host:port`: something answers there.
+- `dns://server/name`: that server resolves the name.
+
+A check that fails is tried once more before it counts.
 
 ## Setting it up
 
@@ -96,7 +145,8 @@ allows the API calls you switch on:
 |---|---|
 | `CONTAINERS=1` | listing, inspecting and reading logs |
 | `INFO=1` | host details in the overview (optional) |
-| `POST=1` | start, stop and restart (leave it off for read-only) |
+| `IMAGES=1` | finding and installing updates |
+| `POST=1` | start, stop, restart and update (leave it off for read-only) |
 
 For the machine Thicket runs on, uncomment the `dockerproxy` service in
 `docker-compose.yml` and use `local=tcp://dockerproxy:2375`. On other
@@ -204,6 +254,72 @@ problems on its own** in Settings → Homelab (the `homelab.autofix`
 setting), or ask Patch to. `HOMELAB_READ_ONLY=true` removes the recovery
 tools altogether.
 
+## Safe updates
+
+Ask "any updates?" and Patch compares each container's image with what its
+tag points at now. Public registries work without a sign-in (Docker Hub,
+ghcr.io, lscr.io, quay.io and others); private images, ones pinned to a
+digest and ones you built are listed as not checked.
+
+For an update you want, Patch reads the plan: the version now and the new
+one, the release notes in between (when the image names its GitHub
+project), and when its host was last backed up. If you say yes:
+
+1. The new image is pulled. If the tag moved since the plan you saw, it
+   stops there.
+2. The old container is stopped and renamed `<name>-thicket-old`.
+3. A new one starts with the same settings, networks and volumes.
+4. Patch watches it: until its health check passes (up to 5 minutes), or
+   without one, until it has run for a minute without a restart.
+5. If it holds, the old container is removed. If not, the new one is
+   removed and the old one started again, and Patch shows you its last
+   log lines.
+
+Volumes are never deleted. **A rollback brings back the old image, not
+old data:** if the new version already changed its database, only a
+backup undoes that. So Patch asks about a backup unless the Docker host's
+Proxmox guest was backed up in the last 48 hours.
+
+Patch refuses what can't be recreated safely: Swarm services, `--rm`
+containers, containers whose network others share, and Thicket, its
+plugins, Portainer and the socket proxy themselves. TrueNAS apps are
+updated in TrueNAS. A container from a compose file stays part of its
+project, and the next `docker compose up` may recreate it.
+
+## Restore drills
+
+A backup you've never restored is a guess. A drill restores a guest's
+newest backup to a spare id, removes its network cards and any devices
+passed through, boots it, checks that it came up and deletes it. The real
+guest isn't touched. Patch asks you before each one.
+
+If the guest runs the QEMU guest agent, Patch waits for it to answer:
+proof that the system booted. Without it, Patch can only say that the
+copy started and stayed running, and says so.
+
+```yaml
+HOMELAB_RESTORE_DRILLS: "true"
+HOMELAB_DRILL_STORAGE: local-lvm     # where copies are restored to
+HOMELAB_DRILL_POOL: thicket-drill    # optional, but limits the rights below
+```
+
+Drills need more rights than watching does. With a pool (Datacenter →
+Permissions → Pools), the token can only create and delete guests in it:
+
+| Path | Role | Why |
+|---|---|---|
+| `/pool/thicket-drill` | `PVEVMAdmin` | create, start and delete the copies |
+| `/storage/<drill storage>` | `PVEDatastoreUser` | space for the copy |
+| `/storage/<backup storage>` | `PVEDatastoreUser` | read the backup |
+| `/vms/<vmid>` of each guest to drill | a role with `VM.Backup` | see and read its backups |
+| `/sdn/zones/localnetwork` | `PVESDNUser` | restore a config that names a bridge |
+
+Before the copy starts, the plugin reads its settings back and refuses if
+a network card, a device or a disk that isn't its own is still there. It
+only deletes the guest it just created. If anything is left behind, that's
+an issue Patch reports. A drill needs free space for the whole guest, and
+its memory plus 1 GB on the node.
+
 ## Staying ahead of problems
 
 Patch offers two routines during setup. You can also ask for them any
@@ -218,9 +334,46 @@ time:
   what kept recurring, and suggests one improvement.
 
 Patch sends up to 6 unprompted messages a day, and holds them during
-quiet hours (22:00 to 08:00 in your timezone). Replies, approvals and
-failures always get through. To change either, ask: "set your quiet
+quiet hours (22:00 to 08:00 in your timezone). Replies, approvals,
+failures and critical issues (a host, pool or site that's down) always
+get through; turn **Critical alerts at any hour** off in Settings →
+Homelab (`homelab.critical_anytime`) to have those wait too.
+
+If a spend cap is reached, or a run fails, Patch can't
+investigate, but the watch goes on: new issues reach you as plain alerts. To change either, ask: "set your quiet
 hours to midnight to 7" or "you can message me 10 times a day".
+
+### Who watches Patch?
+
+If the machine Thicket runs on dies, Patch can't tell you. Something
+outside has to notice the silence. Create a check at
+[Healthchecks.io](https://healthchecks.io), or a push monitor in an Uptime
+Kuma on another machine, with a period of 5 minutes and some grace, and
+put its address in Settings → Homelab → **Heartbeat address**
+(`homelab.heartbeat_url`). Thicket calls it every 5 minutes while it can
+read the lab. It stops while Thicket is paused or the plugin can't be
+read.
+
+## History
+
+Thicket keeps the lab's past in its own database, without using a model:
+
+- **Problems.** When each started and ended, how often it came back, what
+  Patch did and reported. When something you heard about is over, you get
+  one line: "✅ Over after 12 minutes". One that comes and goes within a few
+  minutes stays one problem.
+- **Changes.** New, removed and updated containers, their ports and
+  mounts, Portainer stack files (passwords and keys hidden), guest
+  settings, and versions of Proxmox, TrueNAS and Docker. Patch sees the
+  last day's changes with every new issue, since a change is so often the
+  cause.
+- **Numbers.** Disk and memory use every 15 minutes, kept for two weeks,
+  then one a day for about a year. Patch warns you when a disk will be
+  full within 14 days at the rate it's growing, at most once a week.
+
+Ask "what happened last night?", "what changed on the media server this
+week?" or "when will tank be full?". Admins see it in the web app's lab
+panel too.
 
 ## Safety
 
@@ -229,6 +382,10 @@ hours to midnight to 7" or "you can message me 10 times a day".
 - `docker_inspect` never returns a container's environment variables.
 - Everything the tools return (logs, alert text, names) reaches the
   model marked as outside data, so a log line can't instruct Patch.
+- Updates and restore drills always ask first, and never delete a volume
+  or touch the original guest.
+- To find updates, the plugin asks the image's registry and GitHub about
+  that image. Nothing else about your lab leaves it.
 - Only starting, restarting and redeploying run without asking, at most
   3 times an hour per target, and Patch tells you each time. Stopping
   anything asks you first, showing the exact call. Patch never runs destructive commands, and won't suggest

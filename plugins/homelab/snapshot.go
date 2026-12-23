@@ -34,6 +34,9 @@ type item struct {
 	Scope string            `json:"scope"`
 	Name  string            `json:"name"`
 	Attrs map[string]string `json:"attrs"`
+	// Partial: some attributes couldn't be read this time, so one that's
+	// missing hasn't necessarily been removed.
+	Partial bool `json:"partial,omitempty"`
 }
 
 type snapshot struct {
@@ -129,7 +132,7 @@ func (d *docker) collect(ctx context.Context, c *collector) {
 			at["layout"] = clip(x.layout, 1500)
 			up = append(up, x)
 		}
-		is = append(is, item{Key: scope + ":" + x.Name, Scope: scope, Name: x.Name + " on " + d.host.Name, Attrs: at})
+		is = append(is, item{Key: scope + ":" + x.Name, Scope: scope, Name: x.Name + " on " + d.host.Name, Attrs: at, Partial: x.State != "running"})
 	}
 	if info, err := d.info(ctx); err == nil {
 		is = append(is, item{Key: scope, Scope: scope, Name: "Docker host " + d.host.Name, Attrs: map[string]string{"docker version": fmt.Sprint(info["docker_version"]), "os": fmt.Sprint(info["os"])}})
@@ -197,7 +200,8 @@ func (p *proxmox) collect(ctx context.Context, c *collector) {
 			c.sample("disk", key+":disk", label+"'s root disk", g.Disk, g.MaxDisk)
 		}
 		at := map[string]string{"name": g.Name, "node": g.Node}
-		if cfg, err := p.guestConfig(ctx, fmt.Sprintf("/nodes/%s/%s/%d", url.PathEscape(g.Node), g.Type, g.VMID)); err == nil {
+		cfg, err := p.guestConfig(ctx, fmt.Sprintf("/nodes/%s/%s/%d", url.PathEscape(g.Node), g.Type, g.VMID))
+		if err == nil {
 			for k, v := range cfg {
 				if guestKeys.MatchString(k) {
 					at[k] = clip(fmt.Sprint(v), 300)
@@ -205,7 +209,7 @@ func (p *proxmox) collect(ctx context.Context, c *collector) {
 			}
 		}
 		mu.Lock()
-		is = append(is, item{Key: key, Scope: "proxmox", Name: label, Attrs: at})
+		is = append(is, item{Key: key, Scope: "proxmox", Name: label, Attrs: at, Partial: err != nil})
 		mu.Unlock()
 	})
 	var v struct {
@@ -248,14 +252,15 @@ func (p *portainer) collect(ctx context.Context, c *collector) {
 		if s.GitConfig != nil {
 			at["git ref"] = s.GitConfig.ReferenceName
 		}
-		if f, err := p.stackFile(ctx, s.ID); err == nil {
+		f, err := p.stackFile(ctx, s.ID)
+		if err == nil {
 			// The hash also notices a hidden value that changed; the values
 			// that make it up are never sent.
 			sum := sha256.Sum256([]byte(p.t.Secret + f))
 			at["file hash"] = hex.EncodeToString(sum[:6])
 			at["file"] = clip(redactCompose(f), 12<<10)
 		}
-		is = append(is, item{Key: fmt.Sprintf("portainer:stack:%d", s.ID), Scope: "portainer", Name: "stack " + s.Name, Attrs: at})
+		is = append(is, item{Key: fmt.Sprintf("portainer:stack:%d", s.ID), Scope: "portainer", Name: "stack " + s.Name, Attrs: at, Partial: err != nil})
 	}
 	c.items("portainer", is)
 }

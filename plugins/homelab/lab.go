@@ -173,6 +173,9 @@ func (l *lab) dockerIssues(ctx context.Context, d *docker) []issue {
 			}
 			continue
 		}
+		if l.jobs.on(where) {
+			continue // being updated: the update watches it, and says how it went
+		}
 		key := restartKey(d.host.Name, c.Name)
 		switch {
 		case c.State == "restarting":

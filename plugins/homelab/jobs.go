@@ -22,6 +22,8 @@ type job struct {
 	Steps    []string  `json:"steps"`
 	Started  time.Time `json:"started"`
 	Finished time.Time `json:"finished,omitzero"`
+	// Told: a tool has answered with how it ended, so the person knows.
+	Told bool `json:"told,omitempty"`
 
 	lock string // only one job at a time holds it
 	done chan struct{}
@@ -114,6 +116,30 @@ func (j *jobs) wait(ctx context.Context, id string, d time.Duration) (job, error
 	return x.copy(), nil
 }
 
+// errUpdating: starting or stopping containers now could undo an update,
+// or its rollback.
+var errUpdating = errors.New("an update is running on that Docker host, and it looks after its container itself: wait for it (homelab_job) before starting, stopping or restarting anything there")
+
+// on reports whether a job is running for a target.
+func (j *jobs) on(target string) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, x := range j.all {
+		if x.State == jobRunning && x.Target == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *jobs) told(id string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if x := j.all[id]; x != nil {
+		x.Told = true
+	}
+}
+
 func (j *jobs) busy(lock string) bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -142,7 +168,7 @@ func (j *jobs) finished() []job {
 func (j *jobs) issues() []issue {
 	var out []issue
 	for _, x := range j.finished() {
-		if x.State == jobOK || time.Since(x.Finished) > jobKeep {
+		if x.State == jobOK || x.State == jobRolledBack && x.Told || time.Since(x.Finished) > jobKeep {
 			continue
 		}
 		sev := "warning"
