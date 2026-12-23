@@ -251,16 +251,19 @@ func redactCompose(s string) string {
 		}
 	}
 	// A NUL, which YAML can't hold, keeps the addresses of a list apart.
-	s = nextURL.ReplaceAllString(strings.Join(lines, "\n"), ",\x00$1")
+	s = nextURL.ReplaceAllString(strings.Join(lines, "\n"), "$1\x00$2")
 	s = urlUser.ReplaceAllStringFunc(s, func(u string) string {
 		user, pw, both := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(u, "://"), "@"), ":")
-		switch {
-		case both && !varRef.MatchString(pw):
-			return "://" + user + ":[hidden]@"
-		case !both && len(user) >= 16 && !varRef.MatchString(user): // a token on its own
-			return "://[hidden]@"
+		if len(user) >= 16 && !varRef.MatchString(user) { // may be a token
+			user = "[hidden]"
 		}
-		return u
+		if !both {
+			return "://" + user + "@"
+		}
+		if !varRef.MatchString(pw) {
+			pw = "[hidden]"
+		}
+		return "://" + user + ":" + pw + "@"
 	})
 	return strings.ReplaceAll(s, "\x00", "")
 }
@@ -269,13 +272,13 @@ func redactCompose(s string) string {
 // (${X:-secret}) holds a value itself.
 var varRef = regexp.MustCompile(`^(\$\{\w+(:?\?[^}]*)?\}|\$[A-Za-z_]\w*)$`)
 
-// urlUser matches who signs in to an address: postgres://app:pw@db. A
-// password can hold a $, a slash, a comma, an @ or a quote; a quote before
-// a delimiter ends the value.
-var urlUser = regexp.MustCompile(`://([^\s:/@"'\x00]*:(?:[^\s"'\x00]|''|["'][^\s"',:\]}\x00])+|[^\s:/@"'\x00]+)@`)
+// urlUser matches who signs in to an address: postgres://app:pw@db. People
+// put any character in a password, so it runs to the last @ before a space:
+// hiding too much is better than showing part of one.
+var urlUser = regexp.MustCompile(`://([^\s:/\x00]*:[^\s\x00]+|[^\s:/@\x00]+)@`)
 
 // nextURL is where the next address of a comma-separated list starts.
-var nextURL = regexp.MustCompile(`,([A-Za-z][A-Za-z0-9+.-]*://)`)
+var nextURL = regexp.MustCompile(`(,["']?)([A-Za-z][A-Za-z0-9+.-]*://)`)
 
 func (p *portainer) stackFile(ctx context.Context, id int) (string, error) {
 	var f struct {
