@@ -112,8 +112,8 @@ way you do:
 HOMELAB_CHECKS: "jellyfin=https://jellyfin.example.com, dns=dns://192.168.1.2/example.com, ssh=tcp://192.168.1.10:22"
 ```
 
-- `http://` and `https://`: the page answers with anything but a server
-  error (a login page counts as up). For `https`, the certificate must be
+- `http://` and `https://`: the page answers with a status below
+  400, or asks for a sign-in (401 or 403). For `https`, the certificate must be
   valid, and Patch warns before it expires. `https+insecure://` accepts a
   self-signed one.
 - `tcp://host:port`: something answers there.

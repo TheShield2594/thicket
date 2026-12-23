@@ -44,9 +44,12 @@ type jobs struct {
 	n    int
 	boot int64
 	all  map[string]*job
+	held map[string]int // quick actions in progress, by lock
 }
 
-func newJobs() *jobs { return &jobs{all: map[string]*job{}, boot: time.Now().Unix()} }
+func newJobs() *jobs {
+	return &jobs{all: map[string]*job{}, held: map[string]int{}, boot: time.Now().Unix()}
+}
 
 // jobLog is what a running job writes its steps to.
 type jobLog func(format string, args ...any)
@@ -56,6 +59,9 @@ type jobLog func(format string, args ...any)
 func (j *jobs) start(kind, target, lock string, work func(ctx context.Context, log jobLog) (state, summary string)) (job, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.held[lock] > 0 {
+		return job{}, errors.New("a container there is being started or stopped right now; try again in a moment")
+	}
 	for id, x := range j.all {
 		if x.State == jobRunning && x.lock == lock {
 			return job{}, fmt.Errorf("a job is already running there (%s: %s %s); wait for it", x.ID, x.Kind, x.Target)
@@ -119,6 +125,24 @@ func (j *jobs) wait(ctx context.Context, id string, d time.Duration) (job, error
 // errUpdating: starting or stopping containers now could undo an update,
 // or its rollback.
 var errUpdating = errors.New("an update is running on that Docker host, and it looks after its container itself: wait for it (homelab_job) before starting, stopping or restarting anything there")
+
+// hold keeps jobs from starting under a lock until release is called; ok
+// is false when one is running already.
+func (j *jobs) hold(lock string) (release func(), ok bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, x := range j.all {
+		if x.State == jobRunning && x.lock == lock {
+			return nil, false
+		}
+	}
+	j.held[lock]++
+	return func() {
+		j.mu.Lock()
+		j.held[lock]--
+		j.mu.Unlock()
+	}, true
+}
 
 // on reports whether a job is running for a target.
 func (j *jobs) on(target string) bool {

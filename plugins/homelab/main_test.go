@@ -690,6 +690,25 @@ func TestRecover(t *testing.T) {
 	}
 }
 
+func TestRedactAddresses(t *testing.T) {
+	for in, want := range map[string]string{
+		"DATABASE_URL: postgres://app:pa$$word@db/app":   "DATABASE_URL: postgres://app:[hidden]@db/app",
+		"U: postgres://app:p@ss/w$ord@db:5432/app":       "U: postgres://app:[hidden]@db:5432/app",
+		"U: postgres://app:${DB_PW}@db/app":              "U: postgres://app:${DB_PW}@db/app",
+		"U: postgres://app:${DB_PW:-letmein}@db/app":     "U: postgres://app:[hidden]@db/app",
+		"U: https://ghp_0123456789abcdef@github.com/a/b": "U: https://[hidden]@github.com/a/b",
+		"U: ssh://git@github.com/a/b":                    "U: ssh://git@github.com/a/b",
+		"U: http://web:8080/x":                           "U: http://web:8080/x",
+		"U: redis://:hunter2@r,redis://:hunter3@s":       "U: redis://:[hidden]@r,redis://:[hidden]@s",
+		"DB_PASSWORD: ${DB_PW:-letmein}":                 "DB_PASSWORD: [hidden]",
+		"DB_PASSWORD: ${DB_PW:?set it}":                  "DB_PASSWORD: ${DB_PW:?set it}",
+	} {
+		if got := redactCompose(in); got != want {
+			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
+
 func TestRedactCompose(t *testing.T) {
 	in := "x:\n  DB_PASSWORD: abc\n  - API_KEY=xyz\n  PASS: ${FROM_ENV}\n  image: foo\n"
 	out := redactCompose(in)

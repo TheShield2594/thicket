@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -91,14 +92,37 @@ func correlate(is []issue, g depGraph) []issue {
 			}
 		}
 	}
-	affects := map[string][]string{}
+	cause := map[string]string{}
+	for _, i := range is {
+		if root := rootCause(i.target, down, g); root != "" && root != i.ID {
+			cause[i.ID] = root
+		}
+	}
+	// Things that need each other explain each other away: one of them has
+	// to stay, always the same one.
+	for _, i := range is {
+		path, seen := []string{}, map[string]int{}
+		for id := i.ID; id != ""; id = cause[id] {
+			if at, again := seen[id]; again {
+				delete(cause, slices.Min(path[at:]))
+				break
+			}
+			seen[id] = len(path)
+			path = append(path, id)
+		}
+	}
+	affects, critical := map[string][]string{}, map[string]bool{}
 	for n := range is {
-		root := rootCause(is[n].target, down, g)
-		if root == "" || root == is[n].ID {
+		root := cause[is[n].ID]
+		for cause[root] != "" {
+			root = cause[root]
+		}
+		if root == "" {
 			continue
 		}
 		is[n].CausedBy = root
 		affects[root] = append(affects[root], is[n].Summary)
+		critical[root] = critical[root] || is[n].Severity == "critical"
 	}
 	for n := range is {
 		a := affects[is[n].ID]
@@ -107,6 +131,9 @@ func correlate(is []issue, g depGraph) []issue {
 			a = append(a[:20], fmt.Sprintf("and %d more", len(a)-20))
 		}
 		is[n].Affects = a
+		if critical[is[n].ID] { // as bad as the worst it took down
+			is[n].Severity = "critical"
+		}
 	}
 	return is
 }

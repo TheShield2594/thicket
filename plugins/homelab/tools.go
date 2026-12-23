@@ -194,9 +194,11 @@ func (s *server) tools() []tool {
 					if err != nil {
 						return "", err
 					}
-					if l.jobs.busy("docker:" + d.host.Name) {
+					release, ok := l.jobs.hold("docker:" + d.host.Name)
+					if !ok {
 						return "", errUpdating
 					}
+					defer release()
 					if err := l.guard.allow("container " + name + " on " + d.host.Name); err != nil {
 						return "", err
 					}
@@ -218,9 +220,11 @@ func (s *server) tools() []tool {
 					if err != nil {
 						return "", err
 					}
-					if l.jobs.busy("docker:" + d.host.Name) {
+					release, ok := l.jobs.hold("docker:" + d.host.Name)
+					if !ok {
 						return "", errUpdating
 					}
+					defer release()
 					act := a.str("action")
 					if err := d.action(ctx, name, act); err != nil {
 						return "", err

@@ -99,6 +99,22 @@ func TestRootCause(t *testing.T) {
 	}
 }
 
+func TestLoopKeepsOneIssue(t *testing.T) {
+	g, _ := parseDepends("check:a=check:b, check:b=check:a, check:c=check:a")
+	is := correlate([]issue{
+		{ID: "check:b:down", target: "check:b", down: true, Severity: "warning"},
+		{ID: "check:a:down", target: "check:a", down: true, Severity: "warning"},
+		{ID: "check:c:down", target: "check:c", down: true, Severity: "critical"},
+	}, g)
+	r := roots(is)
+	if len(r) != 1 || r[0].ID != "check:a:down" || len(r[0].Affects) != 2 {
+		t.Fatalf("%+v", is)
+	}
+	if r[0].Severity != "critical" {
+		t.Error("a root is as bad as what it took down")
+	}
+}
+
 func TestHostRunsOnGuest(t *testing.T) {
 	var posts []string
 	srv := httptest.NewServer(fakeProxmox(t, &posts))
@@ -149,7 +165,7 @@ func TestMissedBackups(t *testing.T) {
 	p := newProxmox(&apiTarget{URL: srv.URL, Secret: "x"})
 	nodes := []pveNode{{Node: "n1", Status: "online"}, {Node: "n2", Status: "online"}}
 	ids := func() string {
-		is, err := p.missedBackups(t.Context(), nodes)
+		is, _, err := p.missedBackups(t.Context(), nodes)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -169,6 +185,17 @@ func TestMissedBackups(t *testing.T) {
 	runs["n1"], runs["n2"] = "403", "403"
 	if got := ids(); got != "off:disabled" {
 		t.Errorf("a missing permission isn't a missed backup: %s", got)
+	}
+	// A warning stays while it can't be checked.
+	l := newLab(&config{Proxmox: &apiTarget{URL: srv.URL, Secret: "x"}}, nil)
+	runs["n1"], runs["n2"] = "[]", "[]"
+	if is := l.backupIssues(t.Context(), nodes); len(is) != 3 {
+		t.Fatalf("%+v", is)
+	}
+	runs["n1"], runs["n2"] = "403", "403"
+	l.backups.at = now.Add(-time.Hour)
+	if is := l.backupIssues(t.Context(), nodes); len(is) != 3 {
+		t.Errorf("a failed read ended a warning: %+v", is)
 	}
 }
 
@@ -246,6 +273,32 @@ func TestSnapshot(t *testing.T) {
 	}
 	if fmt.Sprint(len(s.Scopes)) != "5" {
 		t.Errorf("scopes: %v", s.Scopes)
+	}
+}
+
+// Slow containers cost the numbers, not the whole snapshot.
+func TestSnapshotEndsInTime(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/containers/json":
+			fmt.Fprint(w, `[{"Names":["/web"],"Image":"a:1","ImageID":"sha256:x","State":"running","Status":"Up 3 days (unhealthy)"}]`)
+		case strings.HasSuffix(r.URL.Path, "/stats"):
+			<-r.Context().Done()
+		default:
+			w.WriteHeader(500)
+		}
+	}))
+	defer srv.Close()
+	l := newLab(&config{Docker: []dockerHost{{"h", srv.URL}}}, nil)
+	l.snapshotFor = 3 * time.Second
+	start := time.Now()
+	s := l.snapshot(t.Context(), true)
+	if time.Since(start) > 10*time.Second || len(s.Issues) != 1 || len(s.Scopes) != 1 {
+		t.Fatalf("%s: %+v", time.Since(start), s)
+	}
+	// Its /info failed: the host is still there, only unread.
+	if n := len(s.Items); n != 2 || s.Items[1].Key != "docker:h" || !s.Items[1].Partial {
+		t.Errorf("%+v", s.Items)
 	}
 }
 

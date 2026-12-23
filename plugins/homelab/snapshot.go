@@ -71,6 +71,10 @@ func (c *collector) items(scope string, is []item) {
 }
 
 func (l *lab) snapshot(ctx context.Context, full bool) *snapshot {
+	// Thicket waits a minute. Issues matter most: the rest gets what time
+	// is left, and what isn't read by then is left out.
+	ctx, cancel := context.WithDeadline(ctx, time.Now().Add(l.snapshotFor))
+	defer cancel()
 	s := &snapshot{Jobs: l.jobs.finished()}
 	if s.Issues = l.allIssues(ctx); s.Issues == nil {
 		s.Issues = []issue{}
@@ -134,9 +138,11 @@ func (d *docker) collect(ctx context.Context, c *collector) {
 		}
 		is = append(is, item{Key: scope + ":" + x.Name, Scope: scope, Name: x.Name + " on " + d.host.Name, Attrs: at, Partial: x.State != "running"})
 	}
+	host := item{Key: scope, Scope: scope, Name: "Docker host " + d.host.Name, Attrs: map[string]string{}, Partial: true}
 	if info, err := d.info(ctx); err == nil {
-		is = append(is, item{Key: scope, Scope: scope, Name: "Docker host " + d.host.Name, Attrs: map[string]string{"docker version": fmt.Sprint(info["docker_version"]), "os": fmt.Sprint(info["os"])}})
+		host.Attrs, host.Partial = map[string]string{"docker version": fmt.Sprint(info["docker_version"]), "os": fmt.Sprint(info["os"])}, false
 	}
+	is = append(is, host)
 	c.items(scope, is)
 	each(up[:min(len(up), 200)], 6, func(x containerSummary) {
 		var st struct {
@@ -215,9 +221,11 @@ func (p *proxmox) collect(ctx context.Context, c *collector) {
 	var v struct {
 		Version string `json:"version"`
 	}
+	pve := item{Key: "proxmox", Scope: "proxmox", Name: "Proxmox VE", Attrs: map[string]string{}, Partial: true}
 	if err := p.do(ctx, "GET", "/version", &v); err == nil {
-		is = append(is, item{Key: "proxmox", Scope: "proxmox", Name: "Proxmox VE", Attrs: map[string]string{"version": v.Version}})
+		pve.Attrs["version"], pve.Partial = v.Version, false
 	}
+	is = append(is, pve)
 	c.items("proxmox", is)
 }
 
@@ -235,9 +243,11 @@ func (n *truenas) collect(ctx context.Context, c *collector) {
 	for _, a := range as {
 		is = append(is, item{Key: "truenas:app:" + a.Name, Scope: "truenas", Name: "TrueNAS app " + a.Name, Attrs: map[string]string{"version": a.HumanVersion}})
 	}
+	nas := item{Key: "truenas", Scope: "truenas", Name: "TrueNAS", Attrs: map[string]string{}, Partial: true}
 	if sys, err := n.system(ctx); err == nil {
-		is = append(is, item{Key: "truenas", Scope: "truenas", Name: "TrueNAS", Attrs: map[string]string{"version": fmt.Sprint(sys["version"])}})
+		nas.Attrs["version"], nas.Partial = fmt.Sprint(sys["version"]), false
 	}
+	is = append(is, nas)
 	c.items("truenas", is)
 }
 

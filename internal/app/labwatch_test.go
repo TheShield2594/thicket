@@ -231,9 +231,11 @@ func TestLabAlertsAtTheSpendCap(t *testing.T) {
 	if err := f.Settings.Set(f.ctx, "budget.daily_usd", "0.0001"); err != nil {
 		t.Fatal(err)
 	}
-	f.DB.DB().Exec("UPDATE usage SET at = ?", f.now.Unix())
+	if _, err := f.DB.DB().Exec("UPDATE usage SET at = ?, cost_usd = 1", f.now.Unix()); err != nil {
+		t.Fatal(err)
+	}
 	if f.Engine.Budget.HeartbeatPause(f.ctx, "juniper") == "" {
-		t.Skip("the fake usage doesn't reach the cap")
+		t.Fatal("the fixture isn't at the spend cap")
 	}
 	f.fc.take()
 	calls := f.fm.calls
@@ -274,6 +276,18 @@ func TestLabQuietHours(t *testing.T) {
 	if !strings.Contains(texts, "Over after") {
 		t.Errorf("held: %+v", held)
 	}
+	// In the morning it goes out, even with the day's messages used up.
+	u, _ := f.DB.UserByExternal(f.ctx, "discord", "owner")
+	night := f.now
+	f.now = f.now.Truncate(24 * time.Hour).Add(36 * time.Hour)
+	for range 50 {
+		f.DB.RecordProactive(f.ctx, u.ID, "juniper", f.now)
+	}
+	f.Engine.FlushHeld(f.ctx)
+	if out := sentText(f.fc.take()); !strings.Contains(out, "Over after") {
+		t.Errorf("the held all-clear: %q", out)
+	}
+	f.now = night
 	// Switched off, critical ones wait too.
 	f.Settings.Set(f.ctx, "homelab.critical_anytime", "false")
 	other := nas

@@ -28,11 +28,13 @@ type lab struct {
 	retryAfter  time.Duration
 	timing      updateTiming
 	drillTiming drillTiming
+	// snapshotFor is how long a snapshot may take (snapshot.go).
+	snapshotFor time.Duration
 }
 
 func newLab(cfg *config, cfgErr error) *lab {
 	l := &lab{cfg: cfg, cfgErr: cfgErr, guard: newRecoverGuard(), restarts: newRestartTracker(), jobs: newJobs(), images: newRegistry(), retryAfter: 2 * time.Second,
-		timing: defaultTiming, drillTiming: defaultDrill}
+		timing: defaultTiming, drillTiming: defaultDrill, snapshotFor: 45 * time.Second}
 	for _, h := range cfg.Docker {
 		l.docker = append(l.docker, newDocker(h))
 	}

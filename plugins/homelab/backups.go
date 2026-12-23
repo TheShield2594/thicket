@@ -84,14 +84,14 @@ const backupGrace = 6 * time.Hour
 // missedBackups is an issue for each job that is off, or on but without
 // any backup run in the time its schedule allows. Proxmox doesn't record
 // which job a run belonged to, so with several jobs one that stopped can
-// hide behind another on the same nodes. What can't be read is left out:
-// a missing permission isn't a missed backup.
-func (p *proxmox) missedBackups(ctx context.Context, nodes []pveNode) ([]issue, error) {
+// hide behind another on the same nodes. unknown is the issues it couldn't
+// check: a missing permission isn't a missed backup, nor one that ran.
+func (p *proxmox) missedBackups(ctx context.Context, nodes []pveNode) (out []issue, unknown map[string]bool, err error) {
 	js, err := p.backupJobs(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []issue
+	unknown = map[string]bool{}
 	for _, j := range js {
 		name := "backup job " + j.ID + " (" + j.covers() + ")"
 		if !j.on() {
@@ -103,28 +103,34 @@ func (p *proxmox) missedBackups(ctx context.Context, nodes []pveNode) ([]issue, 
 			continue
 		}
 		gap, err := p.scheduleGap(ctx, j.Schedule)
+		missed := "proxmox:backup:" + j.ID + ":missed"
 		if err != nil {
+			unknown[missed] = true
 			continue
 		}
-		ran, checked := false, false
+		ran, checked, unread := false, false, false
 		for _, n := range nodes {
 			if n.Status != "online" || j.Node != "" && j.Node != n.Node {
 				continue
 			}
 			ts, err := p.backupRuns(ctx, n.Node, time.Now().Add(-gap-backupGrace))
 			if err != nil {
-				ran = true // can't tell: don't raise it
-				break
+				unread = true
+				continue
 			}
 			checked = true
 			ran = ran || len(ts) > 0
 		}
-		if checked && !ran {
-			out = append(out, issue{ID: "proxmox:backup:" + j.ID + ":missed", Source: "proxmox", Severity: "warning", target: "proxmox:backup:" + j.ID,
+		switch {
+		case ran:
+		case unread || !checked:
+			unknown[missed] = true
+		default:
+			out = append(out, issue{ID: missed, Source: "proxmox", Severity: "warning", target: "proxmox:backup:" + j.ID,
 				Summary: "Proxmox " + name + " hasn't run when it should have (schedule: " + j.Schedule + ")", Hint: "check that pvescheduler runs on the node, and the node's clock"})
 		}
 	}
-	return out, nil
+	return out, unknown, nil
 }
 
 // backupCache keeps the last answer for a while: backups change by the
@@ -144,9 +150,14 @@ func (l *lab) backupIssues(ctx context.Context, nodes []pveNode) []issue {
 	if !c.at.IsZero() && time.Since(c.at) < backupCacheFor {
 		return c.is
 	}
-	is, err := l.proxmox.missedBackups(ctx, nodes)
+	is, unknown, err := l.proxmox.missedBackups(ctx, nodes)
 	if err != nil {
 		return c.is // the last good answer
+	}
+	for _, i := range c.is {
+		if unknown[i.ID] {
+			is = append(is, i)
+		}
 	}
 	c.at, c.is = time.Now(), is
 	return is

@@ -128,6 +128,24 @@ func TestLabItems(t *testing.T) {
 	if got := sync(h, it("a", "2"), it("b", "1")); got != "removed:c is gone;" {
 		t.Errorf("%s", got)
 	}
+	// Empty is a baseline too.
+	p := []string{"portainer"}
+	stack := LabItem{Key: "s", Scope: "portainer", Name: "s", Attrs: map[string]string{}, Partial: true}
+	if got := sync(p); got != "" {
+		t.Error(got)
+	}
+	if got := sync(p, stack); got != "added:s is new;" {
+		t.Errorf("the first stack: %s", got)
+	}
+	// Its file couldn't be read yet: reading it later changes nothing.
+	stack.Attrs, stack.Partial = map[string]string{"v": "1"}, false
+	if got := sync(p, stack); got != "" {
+		t.Error(got)
+	}
+	stack.Attrs = map[string]string{"v": "2"}
+	if got := sync(p, stack); got != "changed:s 1→2;" {
+		t.Error(got)
+	}
 	for i, want := range []bool{true, false} {
 		if isNew, err := s.AddLabJob(ctx, "job:1", "done", "", *now); err != nil || isNew != want {
 			t.Errorf("%d: %v %v", i, isNew, err)

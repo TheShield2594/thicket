@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -100,47 +101,104 @@ func (l *lab) startDrill(ctx context.Context, ref string) (job, error) {
 	if len(bs) == 0 {
 		return job{}, fmt.Errorf("no backup of %d (%s) was found: either there is none, or the token may not see it (docs/homelab.md, Restore drills)", g.VMID, g.Name)
 	}
-	if err := p.roomFor(ctx, g, store); err != nil {
+	b := bs[0]
+	// The copy is what the backup says, not what the guest is today.
+	need, err := p.backupNeeds(ctx, g, b)
+	if err != nil {
+		return job{}, fmt.Errorf("couldn't read the settings in its backup, so what the copy needs isn't known: %w", err)
+	}
+	if err := p.roomFor(ctx, g.Node, store, need); err != nil {
 		return job{}, err
 	}
-	b := bs[0]
 	return l.jobs.start("restore_drill", fmt.Sprintf("%d (%s)", g.VMID, g.Name), "drill", func(ctx context.Context, log jobLog) (string, string) {
-		return p.drill(ctx, log, g, b, store, l.cfg.DrillPool, l.drillTiming)
+		return p.drill(ctx, log, g, b, need.name, store, l.cfg.DrillPool, l.drillTiming)
 	})
+}
+
+// copyNeeds is what a restored copy takes, from the backup's own settings.
+type copyNeeds struct {
+	name         string
+	memory, disk int64 // bytes
+}
+
+var (
+	diskSizeRE = regexp.MustCompile(`(?:^|,)size=(\d+(?:\.\d+)?)([KMGT]?)(?:,|$)`)
+	memoryRE   = regexp.MustCompile(`^(?:current=)?(\d+)`)
+)
+
+func (p *proxmox) backupNeeds(ctx context.Context, g pveGuest, b pveBackup) (copyNeeds, error) {
+	var conf string
+	if err := p.do(ctx, "GET", "/nodes/"+g.Node+"/vzdump/extractconfig?volume="+url.QueryEscape(b.VolID), &conf); err != nil {
+		return copyNeeds{}, err
+	}
+	n := parseNeeds(conf)
+	if n.disk == 0 {
+		n.disk = g.MaxDisk
+	}
+	return n, nil
+}
+
+func parseNeeds(conf string) copyNeeds {
+	n := copyNeeds{memory: 512 << 20} // Proxmox's default
+	for _, l := range strings.Split(conf, "\n") {
+		if strings.HasPrefix(l, "[") {
+			break // snapshots
+		}
+		k, v, ok := strings.Cut(l, ":")
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		switch {
+		case k == "name", k == "hostname":
+			n.name = v
+		case k == "memory":
+			if m := memoryRE.FindStringSubmatch(v); m != nil {
+				mb, _ := strconv.ParseInt(m[1], 10, 64)
+				n.memory = mb << 20
+			}
+		case diskKeyRE.MatchString(k) && !strings.Contains(v, "media=cdrom") && !strings.Contains(v, "backup=0"):
+			if m := diskSizeRE.FindStringSubmatch(v); m != nil {
+				size, _ := strconv.ParseFloat(m[1], 64)
+				n.disk += int64(size * float64(map[string]int64{"": 1, "K": 1 << 10, "M": 1 << 20, "G": 1 << 30, "T": 1 << 40}[m[2]]))
+			}
+		}
+	}
+	return n
 }
 
 // roomFor refuses a drill that would fill the storage or the node's
 // memory.
-func (p *proxmox) roomFor(ctx context.Context, g pveGuest, store string) error {
+func (p *proxmox) roomFor(ctx context.Context, node, store string, need copyNeeds) error {
 	ss, err := p.storage(ctx)
 	if err != nil {
 		return err
 	}
 	found := false
 	for _, s := range ss {
-		if s.Storage == store && (s.Node == g.Node || s.Shared == 1) {
+		if s.Storage == store && (s.Node == node || s.Shared == 1) {
 			found = true
-			if free := s.MaxDisk - s.Disk; free < g.MaxDisk+g.MaxDisk/5 {
-				return fmt.Errorf("%s has %.0f GB free, and the drill could need %.0f GB", store, float64(free)/(1<<30), float64(g.MaxDisk)*1.2/(1<<30))
+			if free := s.MaxDisk - s.Disk; free < need.disk+need.disk/5 {
+				return fmt.Errorf("%s has %.0f GB free, and the drill could need %.0f GB", store, float64(free)/(1<<30), float64(need.disk)*1.2/(1<<30))
 			}
 		}
 	}
 	if !found {
-		return fmt.Errorf("there's no storage %q on node %s (HOMELAB_DRILL_STORAGE)", store, g.Node)
+		return fmt.Errorf("there's no storage %q on node %s (HOMELAB_DRILL_STORAGE)", store, node)
 	}
 	_, ns, err := p.nodes(ctx)
 	if err != nil {
 		return err
 	}
 	for _, n := range ns {
-		if n.Node == g.Node && n.MaxMem-n.Mem < g.MaxMem+(1<<30) {
-			return fmt.Errorf("node %s doesn't have the memory to run a second copy (it needs %.1f GB plus 1 GB spare)", n.Node, float64(g.MaxMem)/(1<<30))
+		if n.Node == node && n.MaxMem-n.Mem < need.memory+(1<<30) {
+			return fmt.Errorf("node %s doesn't have the memory to run a second copy (it needs %.1f GB plus 1 GB spare)", n.Node, float64(need.memory)/(1<<30))
 		}
 	}
 	return nil
 }
 
-func (p *proxmox) drill(ctx context.Context, log jobLog, g pveGuest, b pveBackup, store, pool string, tm drillTiming) (string, string) {
+func (p *proxmox) drill(ctx context.Context, log jobLog, g pveGuest, b pveBackup, name, store, pool string, tm drillTiming) (string, string) {
 	who := fmt.Sprintf("%d (%s)", g.VMID, g.Name)
 	made := time.Unix(b.CTime, 0).UTC().Format("2 Jan 2006 15:04 UTC")
 	fail := func(what string, err error) (string, string) {
@@ -194,7 +252,7 @@ func (p *proxmox) drill(ctx context.Context, log jobLog, g pveGuest, b pveBackup
 	// The restore finished on an id that was free: the copy is ours.
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
-	if cerr := p.remove(cctx, base, g.Node, tm); cerr != nil {
+	if cerr := p.remove(cctx, base, g.Node, []string{drillName + strconv.Itoa(id), name}, tm); cerr != nil {
 		log("deleting the copy: %v", cerr)
 		s := fmt.Sprintf("the restore drill of %s left its copy behind: delete guest %d (%s%d) yourself: %v", who, id, drillName, id, cerr)
 		if err != nil {
@@ -272,10 +330,13 @@ func safeCopy(c map[string]any, id int) error {
 			continue
 		}
 		vol, _, _ := strings.Cut(fmt.Sprint(c[k]), ",")
-		if vol == "none" || vol == "cdrom" || strings.Contains(fmt.Sprint(c[k]), "media=cdrom") {
+		if vol == "none" || vol == "cdrom" {
 			continue
 		}
 		_, volume, ok := strings.Cut(vol, ":")
+		if ok && strings.HasPrefix(volume, "iso/") && strings.Contains(fmt.Sprint(c[k]), "media=cdrom") {
+			continue
+		}
 		if !ok || !own.MatchString(volume) {
 			return fmt.Errorf("its disk %s (%s) isn't its own", k, vol)
 		}
@@ -330,7 +391,16 @@ func (p *proxmox) bootCopy(ctx context.Context, base string, g pveGuest, tm dril
 	}
 }
 
-func (p *proxmox) remove(ctx context.Context, base, node string, tm drillTiming) error {
+// remove deletes the copy, if the guest there still is the copy: by its
+// drill name, or the backup's if it couldn't be renamed.
+func (p *proxmox) remove(ctx context.Context, base, node string, names []string, tm drillTiming) error {
+	c, err := p.guestConfig(ctx, base)
+	if err != nil {
+		return fmt.Errorf("couldn't check that it's still the copy: %w", err)
+	}
+	if n := text(c["name"]) + text(c["hostname"]); !slices.Contains(names, n) {
+		return fmt.Errorf("the guest with that id is now called %q, so it was left alone; check whether it's yours", n)
+	}
 	if upid, err := p.form(ctx, "POST", base+"/status/stop", nil); err == nil {
 		_ = p.await(ctx, node, upid, tm.poll, 2*time.Minute)
 	}

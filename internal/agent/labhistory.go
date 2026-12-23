@@ -258,7 +258,7 @@ func (e *Engine) labTools() []*Tool {
 			Description: "Past and open problems in the homelab: when each started and ended, how often it came back, what you did and reported. Use it to tell a one-off from a pattern, and for 'what happened last night?'.",
 			Params:      `{"type":"object","properties":{"about":{"type":"string","description":"only incidents that mention this, e.g. a container or pool name"},"days":{"type":"integer","description":"how far back (default 7, max 400)"}}}`,
 			Lab:         true, Untrusted: true,
-			Run: func(ctx context.Context, _ *turn, args json.RawMessage) (string, error) {
+			Run: func(ctx context.Context, t *turn, args json.RawMessage) (string, error) {
 				a, err := decode[struct {
 					About string `json:"about"`
 					Days  int    `json:"days"`
@@ -271,6 +271,9 @@ func (e *Engine) labTools() []*Tool {
 					return "", err
 				}
 				for n := range is {
+					if !t.user.IsAdmin() { // notes hold what was said to someone else
+						is[n].Notes = nil
+					}
 					for k := range is[n].Notes {
 						is[n].Notes[k].Text = truncate(is[n].Notes[k].Text, 400)
 					}

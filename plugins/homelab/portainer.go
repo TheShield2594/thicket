@@ -246,15 +246,29 @@ var secretLine = regexp.MustCompile(`(?i)^(\s*-?\s*"?[A-Z0-9_.-]*(PASS|PASSWORD|
 func redactCompose(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		if m := secretLine.FindStringSubmatch(l); m != nil && !strings.HasPrefix(strings.TrimSpace(m[3]), "${") {
+		if m := secretLine.FindStringSubmatch(l); m != nil && !varRef.MatchString(strings.TrimSpace(m[3])) {
 			lines[i] = m[1] + "[hidden]"
 		}
 	}
-	return urlPassword.ReplaceAllString(strings.Join(lines, "\n"), "$1[hidden]@")
+	return urlUser.ReplaceAllStringFunc(strings.Join(lines, "\n"), func(u string) string {
+		user, pw, both := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(u, "://"), "@"), ":")
+		switch {
+		case both && !varRef.MatchString(pw):
+			return "://" + user + ":[hidden]@"
+		case !both && len(user) >= 16 && !varRef.MatchString(user): // a token on its own
+			return "://[hidden]@"
+		}
+		return u
+	})
 }
 
-// urlPassword matches the password in an address: postgres://app:pw@db.
-var urlPassword = regexp.MustCompile(`(://[^\s:/@]*:)[^\s@/$]+@`)
+// varRef is a value that only names a variable. One with a default
+// (${X:-secret}) holds a value itself.
+var varRef = regexp.MustCompile(`^(\$\{\w+(:?\?[^}]*)?\}|\$[A-Za-z_]\w*)$`)
+
+// urlUser matches who signs in to an address: postgres://app:pw@db. A
+// password can hold a $, a slash or an @.
+var urlUser = regexp.MustCompile(`://([^\s:/@"']*:[^\s"',]+|[^\s:/@"']+)@`)
 
 func (p *portainer) stackFile(ctx context.Context, id int) (string, error) {
 	var f struct {

@@ -332,6 +332,8 @@ func (e *Engine) pollOnce(ctx context.Context, jobID int64) {
 			if user, uerr := e.DB.UserByID(ctx, j.UserID); uerr == nil {
 				e.labAlert(ctx, user, char, jj, "I couldn't look into it: "+why)
 				err = nil
+			} else {
+				err = uerr // offered again at the next poll
 			}
 		}
 		if err != nil {

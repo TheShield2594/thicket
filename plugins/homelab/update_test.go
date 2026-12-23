@@ -21,6 +21,9 @@ type engine struct {
 	log     []string
 	created map[string]any
 	newDies bool // the new image's container exits
+	moved   bool // the tag moves just before the container is created
+	lost    bool // the answer to the create gets lost
+	stuck   bool // the new container can't be deleted
 	noStart bool // the new container can't even start
 	pulled  bool
 	image   string
@@ -72,11 +75,19 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		e.names[name] = "newid"
-		e.byID["newid"] = map[string]any{"Id": "newid", "Name": "/" + name, "Image": "sha256:new", "RestartCount": 0, "Config": e.created, "State": map[string]any{"Running": false}}
+		e.byID["newid"] = map[string]any{"Id": "newid", "Name": "/" + name, "Image": map[bool]string{false: "sha256:new", true: "sha256:newer"}[e.moved], "RestartCount": 0, "Config": e.created, "State": map[string]any{"Running": false, "Status": "created"}}
 		e.log = append(e.log, "create "+name)
+		if e.lost {
+			w.WriteHeader(502)
+			return
+		}
 		write(map[string]string{"Id": "newid"})
 	case r.Method == "DELETE":
 		id, c := e.find(parts[1])
+		if e.stuck {
+			http.Error(w, `{"message":"device busy"}`, 500)
+			return
+		}
 		delete(e.names, strings.TrimPrefix(c["Name"].(string), "/"))
 		delete(e.byID, id)
 		e.log = append(e.log, "delete "+id)
@@ -95,6 +106,10 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c["State"] = map[string]any{"Running": false}
 			e.log = append(e.log, "stop "+id)
 		case "rename":
+			if e.names[r.URL.Query().Get("name")] != "" {
+				http.Error(w, `{"message":"name in use"}`, 409)
+				return
+			}
 			delete(e.names, strings.TrimPrefix(c["Name"].(string), "/"))
 			c["Name"] = "/" + r.URL.Query().Get("name")
 			e.names[r.URL.Query().Get("name")] = id
@@ -231,6 +246,8 @@ func TestUpdateRollsBack(t *testing.T) {
 	for name, breakIt := range map[string]func(*engine){
 		"dies":        func(e *engine) { e.newDies = true },
 		"can't start": func(e *engine) { e.noStart = true },
+		"tag moved":   func(e *engine) { e.moved = true },
+		"lost answer": func(e *engine) { e.lost = true },
 	} {
 		l, e := updateLab(t)
 		breakIt(e)
@@ -245,6 +262,40 @@ func TestUpdateRollsBack(t *testing.T) {
 		if is := l.jobs.issues(); len(is) != 1 || !strings.Contains(is[0].Summary, "back on the old image") {
 			t.Errorf("%s: %+v", name, is)
 		}
+	}
+}
+
+func TestRollbackThatCantTakeTheNameBack(t *testing.T) {
+	l, e := updateLab(t)
+	e.newDies, e.stuck = true, true
+	if j := runUpdate(t, l); j.State != jobFailed || !strings.Contains(j.Summary, "app-thicket-old") {
+		t.Errorf("%+v", j)
+	}
+}
+
+// An action and an update keep out of each other's way, whichever is first.
+func TestActionHoldsTheHost(t *testing.T) {
+	l, _ := updateLab(t)
+	release, ok := l.jobs.hold("docker:h")
+	if !ok {
+		t.Fatal("nothing runs there")
+	}
+	if _, err := l.startUpdate(t.Context(), l.docker[0], "app", digestNew, true); err == nil {
+		t.Error("an update started during an action")
+	}
+	release()
+	if j := runUpdate(t, l); j.State != jobOK {
+		t.Errorf("%+v", j)
+	}
+}
+
+func TestChangedDefaults(t *testing.T) {
+	c := rawContainer(mustJSON(`{"Config":{"Env":["PORT=8080","MINE=1","PATH=/bin"],"User":"","Cmd":["run"]}}`))
+	old := mustJSON(`{"Env":["PORT=8080","MINE=0","PATH=/bin"],"Cmd":["run"],"ExposedPorts":{"8080/tcp":{}}}`)
+	next := mustJSON(`{"Env":["PORT=9090","MINE=2","PATH=/bin"],"Cmd":["run"],"User":"app","ExposedPorts":{"9090/tcp":{}}}`)
+	got := strings.Join(c.changedDefaults(old, next), "; ")
+	if got != "User: nothing → app; PORT: 8080 → 9090; port 8080/tcp is no longer one the image names" {
+		t.Error(got)
 	}
 }
 

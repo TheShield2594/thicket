@@ -47,6 +47,11 @@ CREATE TABLE lab_items (
     missing INTEGER NOT NULL DEFAULT 0 -- reads in a row it wasn't there
 );
 
+-- Scopes read in full at least once: from then on, a new item is news.
+CREATE TABLE lab_scopes (
+    scope TEXT PRIMARY KEY
+);
+
 CREATE TABLE lab_changes (
     id      INTEGER PRIMARY KEY,
     at      INTEGER NOT NULL,

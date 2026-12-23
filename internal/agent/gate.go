@@ -135,7 +135,11 @@ func (e *Engine) FlushHeld(ctx context.Context) {
 		}
 		stale := e.now().Sub(h.CreatedAt) > heldMaxAge
 		if !stale {
-			if why := e.holdReason(ctx, char, user); why != "" {
+			why := e.holdReason(ctx, char, user)
+			if h.Ref == heldLab && why == store.HeldBudget {
+				why = ""
+			}
+			if why != "" {
 				if why != h.Reason {
 					_ = e.DB.SetHeldReason(ctx, h.ID, why)
 				}
@@ -170,12 +174,16 @@ func (e *Engine) FlushHeld(ctx context.Context) {
 		// neither was in the sent history when the gate checked it: the
 		// repeat rule (worth.go) applies again, without a model.
 		key := fmt.Sprintf("%d:%s", user.ID, char.ID)
-		if why := e.heldRepeat(ctx, user, char, h.Text, delivered[key]); why != "" {
+		if why := e.heldRepeat(ctx, user, char, h.Text, delivered[key]); why != "" && h.Ref != heldLab {
 			e.finishHeld(ctx, h.ID)
 			e.logActivity(ctx, "info", "initiative", char.ID, user.ID, fmt.Sprintf("held back %s, which was held: %s", h.Title, why), truncate(h.Text, 200))
 			continue
 		}
-		if err := e.sendProactiveNote(ctx, user, char, h.Text, heldNote(h, user)); err != nil {
+		send := func() error { return e.sendProactiveNote(ctx, user, char, h.Text, heldNote(h, user)) }
+		if h.Ref == heldLab {
+			send = func() error { return e.sendNotice(ctx, user, char, h.Text+"\n"+heldNote(h, user)) }
+		}
+		if err := send(); err != nil {
 			e.Log.Error("deliver held message", "id", h.ID, "err", err)
 			// Not sent: keep it held (released for the next flush) unless the
 			// inbox takes it.

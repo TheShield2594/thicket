@@ -313,6 +313,10 @@ func (l *lab) updatePlan(ctx context.Context, d *docker, name string) (map[strin
 		out["new_note"] = err.Error()
 	} else {
 		out["new"] = next
+		if ch := c.changedDefaults(have.Config, next.config); len(ch) > 0 {
+			out["changed_defaults"] = ch
+			out["changed_defaults_note"] = "the image's own defaults for these change, and the container follows them. Docker doesn't record whether the person set the same value themselves: tell them, and if they need the old value, it has to be changed in the compose file or stack instead"
+		}
 	}
 	source := next.Source
 	if source == "" {
@@ -413,6 +417,53 @@ func (c rawContainer) updatable(ctx context.Context, d *docker) error {
 		}
 	}
 	return nil
+}
+
+// changedDefaults lists the settings the container has from its image, as
+// far as Docker can tell, that the new image sets differently.
+func (c rawContainer) changedDefaults(old, next map[string]any) []string {
+	out := []string{}
+	show := func(v any) string {
+		if v == nil || v == "" {
+			return "nothing"
+		}
+		if s, ok := v.(string); ok {
+			return clip(s, 120)
+		}
+		b, _ := json.Marshal(v)
+		return clip(string(b), 120)
+	}
+	add := func(what string, was, is any) {
+		if a, b := show(was), show(is); a != b {
+			out = append(out, what+": "+a+" → "+b)
+		}
+	}
+	cfg := c.config()
+	for _, k := range []string{"User", "WorkingDir", "Entrypoint", "Cmd"} {
+		if show(cfg[k]) == show(old[k]) { // unset can be "" or absent
+			add(k, old[k], next[k])
+		}
+	}
+	env := func(m map[string]any) map[string]any {
+		vs := map[string]any{}
+		for _, e := range list(m["Env"]) {
+			k, v, _ := strings.Cut(text(e), "=")
+			vs[k] = v
+		}
+		return vs
+	}
+	have, was, is := env(cfg), env(old), env(next)
+	for _, k := range sortedAny(was) {
+		if have[k] == was[k] {
+			add(k, was[k], is[k])
+		}
+	}
+	for _, k := range sortedAny(obj(old["ExposedPorts"])) {
+		if _, still := obj(next["ExposedPorts"])[k]; !still {
+			out = append(out, "port "+k+" is no longer one the image names")
+		}
+	}
+	return out[:min(len(out), 30)]
 }
 
 // recreate is the body that creates the same container on ref. Settings
@@ -617,6 +668,8 @@ func (d *docker) update(ctx context.Context, log jobLog, c rawContainer, ref ima
 			}
 			if err := d.send(rctx, "DELETE", "/containers/"+created+"?force=true", nil, nil); err != nil {
 				log("removing the new container: %v", err)
+				// Two of them on the same data would be worse.
+				_ = d.send(rctx, "POST", "/containers/"+created+"/stop", nil, nil)
 			}
 		}
 		if err := d.send(rctx, "POST", "/containers/"+c.id()+"/rename?name="+url.QueryEscape(name), nil, nil); err != nil {
@@ -626,6 +679,13 @@ func (d *docker) update(ctx context.Context, log jobLog, c rawContainer, ref ima
 			return jobFailed, fmt.Sprintf("the update of %s failed (%s) and the old container didn't start again: %v. It needs you now", who, why, err)
 		}
 		log("the old container is running again")
+		if now, err := d.full(rctx, c.id()); err != nil || now.name() != name {
+			is := name + oldSuffix
+			if err == nil {
+				is = now.name()
+			}
+			return jobFailed, fmt.Sprintf("the update of %s failed (%s). The old container runs again, but couldn't get its name back: it should be called %s now, and what's left of the new one may still be called %s. Remove that one and rename the old one", who, why, is, name)
+		}
 		return jobRolledBack, fmt.Sprintf("the update of %s failed (%s), so it's back on the old image", who, why)
 	}
 
@@ -640,9 +700,19 @@ func (d *docker) update(ctx context.Context, log jobLog, c rawContainer, ref ima
 		ID string `json:"Id"`
 	}
 	if err := d.send(ctx, "POST", "/containers/create?name="+url.QueryEscape(name), body, &made); err != nil {
+		// The answer can get lost after Docker made it. Only one that was
+		// never started and runs exactly this image is taken for ours.
+		if x, ferr := d.full(context.WithoutCancel(ctx), name); ferr == nil && x.id() != c.id() && x.imageID() == img.ID && text(x.state()["Status"]) == "created" {
+			created = x.id()
+		}
 		return rollback("the new container couldn't be created: " + err.Error())
 	}
 	created = made.ID
+	// Created by its tag, so the next update can follow it. The tag may
+	// have moved since the check above.
+	if x, err := d.full(ctx, created); err != nil || x.imageID() != img.ID {
+		return rollback("the new container isn't on the image that was reviewed")
+	}
 	log("starting it on the new image")
 	if err := d.send(ctx, "POST", "/containers/"+created+"/start", nil, nil); err != nil {
 		return rollback("the new container didn't start: " + err.Error())

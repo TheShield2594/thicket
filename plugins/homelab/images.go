@@ -197,6 +197,8 @@ type imageMeta struct {
 	Version string `json:"version,omitempty"`
 	Source  string `json:"source,omitempty"`
 	Created string `json:"created,omitempty"`
+
+	config map[string]any // the image's defaults
 }
 
 func metaFrom(created string, labels map[string]string) imageMeta {
@@ -235,15 +237,15 @@ func (g *registry) meta(ctx context.Context, r imageRef, digest, os, arch, varia
 			}
 			defer resp.Body.Close()
 			var c struct {
-				Created string `json:"created"`
-				Config  struct {
-					Labels map[string]string `json:"Labels"`
-				} `json:"config"`
+				Created string         `json:"created"`
+				Config  map[string]any `json:"config"`
 			}
 			if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&c); err != nil {
 				return imageMeta{}, err
 			}
-			return metaFrom(c.Created, c.Config.Labels), nil
+			m := metaFrom(c.Created, dockerImage{Config: c.Config}.labels())
+			m.config = c.Config
+			return m, nil
 		}
 		digest = ""
 		for _, d := range m.Manifests {

@@ -922,10 +922,11 @@ async function loadLab(manual) {
   if (manual) renderPanel();
   const session = S.session;
   try {
-    const [r, past] = await Promise.all([api('/api/lab'), api('/api/lab/history').catch(() => null)]);
+    const past = api('/api/lab/history').catch(() => null).then((p) => { if (session === S.session) S.labPast = p; });
+    const [r] = await Promise.allSettled([api('/api/lab'), past]);
+    if (r.status === 'rejected') throw r.reason;
     if (session !== S.session) return;
-    S.lab = r;
-    S.labPast = past;
+    S.lab = r.value;
   } catch (e) {
     if (session !== S.session) return;
     S.lab = { connected: true, error: e.message };
@@ -952,14 +953,16 @@ function labView() {
   const lab = S.lab;
   const name = S.bot?.name || 'Patch';
   if (!lab) { if (!S.labBusy) loadLab(); return h('p.d-empty', {}, 'Checking the lab…'); }
+  const bar = (pctUsed) => h('span.meter', { style: { '--p': Math.min(100, pctUsed || 0) + '%' }, 'aria-hidden': 'true' }, h('i'));
+  // What's stored helps most while the lab itself can't be read.
   if (!lab.connected) {
-    return h('div.lab-empty', {},
+    return [h('div.lab-empty', {},
       h('p', {}, 'The homelab plugin isn’t connected, so I can’t see the lab.'),
-      h('p.d-empty', {}, 'In docker-compose.yml, give the homelab service what to watch: HOMELAB_DOCKER_HOSTS, HOMELAB_PORTAINER_URL, HOMELAB_PROXMOX_URL, HOMELAB_TRUENAS_URL and their keys. Then docker compose up -d. docs/homelab.md walks through it.'));
+      h('p.d-empty', {}, 'In docker-compose.yml, give the homelab service what to watch: HOMELAB_DOCKER_HOSTS, HOMELAB_PORTAINER_URL, HOMELAB_PROXMOX_URL, HOMELAB_TRUENAS_URL and their keys. Then docker compose up -d. docs/homelab.md walks through it.')), ...labPast(bar)];
   }
-  if (lab.error) return h('div.lab-empty', {}, h('p.err', {}, 'Couldn’t read the lab: ' + lab.error));
+  if (lab.error) return [h('div.lab-empty', {}, h('p.err', {}, 'Couldn’t read the lab: ' + lab.error)), ...labPast(bar)];
   const ov = lab.overview || {};
-  if (ov.note) return h('div.lab-empty', {}, h('p', {}, ov.note));
+  if (ov.note) return [h('div.lab-empty', {}, h('p', {}, ov.note)), ...labPast(bar)];
   const issues = ov.issues || [];
   const out = [];
   out.push(h('section.lab-sec', {},
@@ -973,7 +976,6 @@ function labView() {
         h('button.chip', { type: 'button', onclick: () => ask(`${name}, look into this: ${i.summary}`) }, 'Look into it'),
         h('button.chip', { type: 'button', onclick: () => send(S.chat, `${name}, fix this if you can, then tell me what you did: ${i.summary}`) }, 'Fix it')))))
       : h('p.d-empty', {}, 'All clear.')));
-  const bar = (pctUsed) => h('span.meter', { style: { '--p': Math.min(100, pctUsed || 0) + '%' }, 'aria-hidden': 'true' }, h('i'));
   if (ov.docker) {
     out.push(h('section.lab-sec', {}, h('h3', {}, 'Docker'),
       h('dl.lab-rows', {}, ov.docker.map((d) => h('div', {},

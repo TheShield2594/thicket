@@ -337,6 +337,10 @@ type LabChange struct {
 	Detail  string    `json:"detail,omitempty"`
 }
 
+// labUnread is a stored attribute of an item that was only ever read in
+// part.
+const labUnread = "~unread"
+
 // SyncLabItems records how the lab is set up now and what changed since
 // the last time. scopes are those read in full; the first read of a scope
 // only sets the baseline. describe puts a change of attributes in words
@@ -366,6 +370,12 @@ func (s *Store) SyncLabItems(ctx context.Context, scopes []string, items []LabIt
 		if err != nil {
 			return err
 		}
+		res, err := tx.ExecContext(ctx, "INSERT INTO lab_scopes (scope) VALUES (?) ON CONFLICT(scope) DO NOTHING", scope)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		first := n == 1
 		old := map[string]row{}
 		for _, k := range known {
 			old[k.Key] = k
@@ -376,12 +386,17 @@ func (s *Store) SyncLabItems(ctx context.Context, scopes []string, items []LabIt
 				continue
 			}
 			seen[i.Key] = true
+			attrs := map[string]string{}
 			for k, v := range i.Attrs {
-				i.Attrs[k] = s.clean(v)
+				attrs[k] = s.clean(v)
 			}
+			i.Attrs = attrs
 			was, ok := old[i.Key]
+			// Never read whole yet: what turns up now isn't a change.
+			unread := !ok || was.Attrs[labUnread] != ""
+			delete(was.Attrs, labUnread)
 			switch {
-			case !ok && len(known) > 0:
+			case !ok && !first:
 				err = add(i.Key, "added", i.Name+" is new", "")
 			case ok:
 				if i.Partial {
@@ -391,12 +406,25 @@ func (s *Store) SyncLabItems(ctx context.Context, scopes []string, items []LabIt
 						}
 					}
 				}
+				if unread {
+					for k, v := range i.Attrs {
+						if _, there := was.Attrs[k]; !there {
+							if was.Attrs == nil {
+								was.Attrs = map[string]string{}
+							}
+							was.Attrs[k] = v
+						}
+					}
+				}
 				if summary, detail := describe(was.LabItem, i); summary != "" {
 					err = add(i.Key, "changed", summary, detail)
 				}
 			}
 			if err != nil {
 				return err
+			}
+			if i.Partial && unread {
+				i.Attrs[labUnread] = "1"
 			}
 			b, _ := json.Marshal(i.Attrs)
 			if _, err := tx.ExecContext(ctx, `INSERT INTO lab_items (key, scope, name, attrs) VALUES (?, ?, ?, ?)

@@ -220,12 +220,15 @@ func (e *Engine) labWatchers(ctx context.Context) []labPerson {
 
 func isLabWatch(tr store.Trigger) bool { return tr.Server == labPlugin && tr.Tool == labIssuesTool }
 
+// heldLab marks a held labNotice: FlushHeld keeps it out of the budget too.
+const heldLab = "lab"
+
 // labNotice sends a line that no model wrote. It waits for the end of
 // quiet hours, but doesn't use up the day's messages: good news shouldn't
 // cost the next alert its place.
 func (e *Engine) labNotice(ctx context.Context, p labPerson, text, title string) {
 	if e.quiet(p.char, p.user) {
-		if _, err := e.DB.HoldMessage(ctx, store.HeldMessage{UserID: p.user.ID, Character: p.char.ID, Ref: "lab", Title: title, Reason: store.HeldQuiet, Text: text, CreatedAt: e.now()}); err != nil {
+		if _, err := e.DB.HoldMessage(ctx, store.HeldMessage{UserID: p.user.ID, Character: p.char.ID, Ref: heldLab, Title: title, Reason: store.HeldQuiet, Text: text, CreatedAt: e.now()}); err != nil {
 			e.Log.Error("hold homelab notice", "err", err)
 		}
 		return
@@ -543,12 +546,16 @@ func (e *Engine) labUrgent(ctx context.Context, r *store.LabRun) bool {
 func (e *Engine) deliverJob(ctx context.Context, u *store.User, c *character.Character, j store.Job, text string) error {
 	if j.Lab != nil {
 		_ = e.DB.AddLabNote(ctx, j.Lab.Incidents, "report", text)
-		_ = e.DB.MarkIncidentsNotified(ctx, j.Lab.Incidents)
-		if e.labUrgent(ctx, j.Lab) {
-			return e.sendToUser(ctx, u, c, text+e.mustReach(ctx, c, u, "something critical in your homelab needs you"))
-		}
 	}
-	_, err := e.deliverProactive(ctx, u, c, text, fmt.Sprintf("job:%d", j.ID), fmt.Sprintf("job “%s”", j.Name))
+	var err error
+	if e.labUrgent(ctx, j.Lab) {
+		err = e.sendToUser(ctx, u, c, text+e.mustReach(ctx, c, u, "something critical in your homelab needs you"))
+	} else {
+		_, err = e.deliverProactive(ctx, u, c, text, fmt.Sprintf("job:%d", j.ID), fmt.Sprintf("job “%s”", j.Name))
+	}
+	if err == nil && j.Lab != nil { // an all-clear only follows news that got through
+		_ = e.DB.MarkIncidentsNotified(context.WithoutCancel(ctx), j.Lab.Incidents)
+	}
 	return err
 }
 

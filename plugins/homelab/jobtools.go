@@ -56,7 +56,7 @@ func (l *lab) updateTools() []tool {
 				return asJSON(map[string]any{"updates": av, "up_to_date": cur, "not_checked": un})
 			}},
 		{name: "docker_update_plan", readOnly: true,
-			desc:     "What updating one container would bring: its version now and the new one, the release notes in between, when its host was last backed up, and anything that makes it risky. Read it before every update and sum it up for the person, breaking changes first.",
+			desc:     "What updating one container would bring: its version now and the new one, the release notes in between, when its host was last backed up, and anything that makes it risky. Read it before every update and sum it up for the person, breaking changes and changed defaults first.",
 			props:    map[string]any{"container": strProp("Container name or id."), "host": hostProp},
 			required: []string{"container"},
 			run: func(ctx context.Context, a argReader) (string, error) {

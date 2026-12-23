@@ -20,6 +20,8 @@ type drillPVE struct {
 	keepNet  bool // the network card can't be removed
 	restore  string
 	diesSoon bool
+	conf     string // the backup's settings
+	taken    bool   // someone else has the id by the time the drill ends
 }
 
 func (f *drillPVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +45,11 @@ func (f *drillPVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		raw(`[{"storage":"pbs","content":"backup"}]`)
 	case p == "/nodes/n1/storage/pbs/content":
 		raw(`[{"volid":"pbs:old","vmid":100,"ctime":10},{"volid":"pbs:new","vmid":100,"ctime":1700000000}]`)
+	case p == "/nodes/n1/vzdump/extractconfig":
+		if f.conf == "" {
+			f.conf = "name: web\nmemory: 1024\nscsi0: pbs:x,size=10G\n"
+		}
+		data(f.conf)
 	case p == "/cluster/nextid":
 		raw(`"900"`)
 	case p == "/nodes/n1/qemu" && r.Method == "POST":
@@ -71,6 +78,9 @@ func (f *drillPVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data(nil)
 	case p == "/nodes/n1/qemu/900/status/start":
 		f.running = true
+		if f.taken {
+			f.config = map[string]any{"name": "somebody-elses"}
+		}
 		data("UPID:start")
 	case p == "/nodes/n1/qemu/900/status/current":
 		data(map[string]any{"status": map[bool]string{true: "running", false: "stopped"}[f.running && !f.diesSoon]})
@@ -129,12 +139,37 @@ func TestDrillFailures(t *testing.T) {
 	}
 }
 
+// The id can pass to another guest while the drill runs: that one is not
+// the drill's to delete.
+func TestDrillDeletesOnlyItsCopy(t *testing.T) {
+	f := &drillPVE{taken: true}
+	j := runDrill(t, f)
+	got := strings.Join(f.log, " ")
+	if j.State != jobFailed || strings.Contains(got, "DELETE") || strings.Contains(got, "status/stop") || !strings.Contains(j.Summary, "somebody-elses") {
+		t.Errorf("%+v\n%s", j, got)
+	}
+}
+
+func TestDrillNeedsWhatTheBackupNeeds(t *testing.T) {
+	n := parseNeeds("name: web\nmemory: current=4096\nscsi0: a:1,size=32G\nscsi1: a:2,size=512M,backup=0\nide2: local:iso/x.iso,media=cdrom,size=4G\nmp0: a:3,mp=/x,size=1T\n[old]\nmemory: 1\n")
+	if n.name != "web" || n.memory != 4<<30 || n.disk != 32<<30+1<<40 {
+		t.Errorf("%+v", n)
+	}
+	// The guest has 1 GB today, and had 64 GB when it was backed up.
+	srv := httptest.NewServer(&drillPVE{conf: "memory: 65536\nscsi0: a:1,size=10G\n"})
+	defer srv.Close()
+	l := newLab(&config{Proxmox: &apiTarget{URL: srv.URL, Secret: "x"}, Drills: true, DrillStorage: "fast"}, nil)
+	if _, err := l.startDrill(t.Context(), "web"); err == nil || !strings.Contains(err.Error(), "memory") {
+		t.Errorf("%v", err)
+	}
+}
+
 func TestSafeCopy(t *testing.T) {
-	ok := map[string]any{"name": "thicket-drill-900", "scsi0": "fast:vm-900-disk-0", "sata0": "dir:900/vm-900-disk-1.qcow2", "ide2": "none,media=cdrom"}
+	ok := map[string]any{"name": "thicket-drill-900", "scsi0": "fast:vm-900-disk-0", "sata0": "dir:900/vm-900-disk-1.qcow2", "ide2": "none,media=cdrom", "ide0": "local:iso/x.iso,media=cdrom", "ide1": "fast:vm-900-cloudinit,media=cdrom"}
 	if err := safeCopy(ok, 900); err != nil {
 		t.Error(err)
 	}
-	for k, v := range map[string]string{"scsi1": "fast:vm-100-disk-0", "scsi2": "/dev/sdb", "net0": "x", "mp0": "/tank/data,mp=/data", "args": "-x", "name": "web", "serial1": "/dev/ttyS0", "scsi3": "fast:vm-1900-disk-0"} {
+	for k, v := range map[string]string{"scsi1": "fast:vm-100-disk-0", "scsi2": "/dev/sdb", "net0": "x", "mp0": "/tank/data,mp=/data", "args": "-x", "name": "web", "serial1": "/dev/ttyS0", "scsi3": "fast:vm-1900-disk-0", "scsi4": "fast:vm-100-disk-0,media=cdrom"} {
 		c := map[string]any{}
 		for a, b := range ok {
 			c[a] = b
