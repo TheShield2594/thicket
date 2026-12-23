@@ -250,8 +250,11 @@ func redactCompose(s string) string {
 			lines[i] = m[1] + "[hidden]"
 		}
 	}
-	return strings.Join(lines, "\n")
+	return urlPassword.ReplaceAllString(strings.Join(lines, "\n"), "$1[hidden]@")
 }
+
+// urlPassword matches the password in an address: postgres://app:pw@db.
+var urlPassword = regexp.MustCompile(`(://[^\s:/@]*:)[^\s@/$]+@`)
 
 func (p *portainer) stackFile(ctx context.Context, id int) (string, error) {
 	var f struct {

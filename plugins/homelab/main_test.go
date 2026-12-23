@@ -44,6 +44,9 @@ func (f *fakeDocker) handler() http.Handler {
 		 "HostConfig":{"RestartPolicy":{"Name":"unless-stopped"}},"Mounts":[{"Type":"volume","Source":"pgdata","Destination":"/var/lib/postgresql/data","RW":true}],
 		 "NetworkSettings":{"Ports":{},"Networks":{"backend":{}}}}`)
 	})
+	mux.HandleFunc("GET /containers/{name}/stats", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"memory_stats":{"usage":300,"limit":1000,"stats":{"inactive_file":100}}}`)
+	})
 	mux.HandleFunc("GET /containers/db/logs", func(w http.ResponseWriter, r *http.Request) {
 		// Multiplexed: stdout then stderr.
 		for _, c := range []struct {
@@ -97,6 +100,10 @@ func fakeProxmox(t *testing.T, posts *[]string) http.Handler {
 			data(w, `[{"storage":"local-lvm","node":"pve1","status":"available","disk":90,"maxdisk":100,"shared":0},
 			 {"storage":"nas","node":"pve1","status":"available","disk":10,"maxdisk":100,"shared":1},
 			 {"storage":"nas","node":"pve2","status":"available","disk":10,"maxdisk":100,"shared":1}]`)
+		case path == "/cluster/backup", path == "/version":
+			data(w, map[bool]string{true: `{"version":"9.0.3"}`, false: `[]`}[path == "/version"])
+		case strings.HasSuffix(path, "/config"):
+			data(w, `{"cores":2,"description":"root password is hunter2","cipassword":"hunter2"}`)
 		case path == "/cluster/tasks":
 			now := time.Now().Unix()
 			data(w, fmt.Sprintf(`[{"upid":"UPID:pve1:1","node":"pve1","type":"vzdump","id":"100","status":"job errors","starttime":%d,"endtime":%d},
@@ -316,7 +323,7 @@ func TestToolsListAndReadOnly(t *testing.T) {
 	}
 	for n, d := range ts {
 		ro := d["annotations"].(map[string]any)["readOnlyHint"].(bool)
-		if want := !strings.HasSuffix(n, "_action") && !strings.HasSuffix(n, "_recover"); ro != want {
+		if want := !strings.HasSuffix(n, "_action") && !strings.HasSuffix(n, "_recover") && n != "docker_container_update"; ro != want {
 			t.Errorf("%s: readOnlyHint %v, want %v", n, ro, want)
 		}
 	}
@@ -341,8 +348,8 @@ func TestNothingConfigured(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &server{lab: newLab(cfg, nil)}
-	if n := len(s.tools()); n != 2 {
-		t.Fatalf("with nothing set up, want only the two homelab tools, got %d", n)
+	if n := len(s.tools()); n != 3 {
+		t.Fatalf("with nothing set up, want only the three homelab tools, got %d", n)
 	}
 	out, _ := s.tools()[0].run(t.Context(), nil)
 	if !strings.Contains(out, "HOMELAB_DOCKER_HOSTS") {

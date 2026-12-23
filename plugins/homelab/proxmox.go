@@ -24,9 +24,21 @@ type proxmox struct {
 func newProxmox(t *apiTarget) *proxmox { return &proxmox{t: t, client: httpClient(t.TLS)} }
 
 func (p *proxmox) do(ctx context.Context, method, path string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, p.t.URL+"/api2/json"+path, nil)
+	return p.doBody(ctx, method, path, nil, out)
+}
+
+// doBody is do with form values as the body.
+func (p *proxmox) doBody(ctx context.Context, method, path string, form url.Values, out any) error {
+	var body io.Reader
+	if len(form) > 0 {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, p.t.URL+"/api2/json"+path, body)
 	if err != nil {
 		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	req.Header.Set("Authorization", "PVEAPIToken="+p.t.Secret)
 	resp, err := p.client.Do(req)
@@ -42,7 +54,7 @@ func (p *proxmox) do(ctx context.Context, method, path string, out any) error {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return errors.New("proxmox refused the API token (401): check HOMELAB_PROXMOX_TOKEN is user@realm!tokenid=secret")
 	case resp.StatusCode == http.StatusForbidden:
-		return fmt.Errorf("proxmox: the API token isn't allowed to %s %s (403): give it the PVEAuditor role (and PVEVMUser for start/stop)", method, path)
+		return fmt.Errorf("proxmox: the API token isn't allowed to %s %s (403): give it the PVEAuditor role (and PVEVMUser for start/stop; docs/homelab.md lists what restore drills need)", method, path)
 	case resp.StatusCode >= 300:
 		return fmt.Errorf("proxmox: %s for %s", resp.Status, path)
 	}
