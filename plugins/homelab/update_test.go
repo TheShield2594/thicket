@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // engine is a small Docker Engine with one container, "app", and one
@@ -334,10 +335,21 @@ func TestChangedDefaults(t *testing.T) {
 			t.Errorf("no %q in %s", want, got)
 		}
 	}
+	if !strings.Contains(got, "xa → ") || !strings.Contains(got, "xb") {
+		t.Errorf("a change late in a long value doesn't show: %s", got)
+	}
 	for _, not := range []string{"Cmd", "own", "opencontainers"} { // kept, or only describes the image
 		if strings.Contains(got, not) {
 			t.Errorf("%q in %s", not, got)
 		}
+	}
+
+	x, y := fromChange(strings.Repeat("😀", 200)+"a", strings.Repeat("😀", 200)+"b", 120)
+	if x, y = clip(x, 120), clip(y, 120); !strings.HasSuffix(x, "a") || !strings.HasSuffix(y, "b") || !utf8.ValidString(x+y) {
+		t.Errorf("%q %q", x, y)
+	}
+	if s := clip(strings.Repeat("é", 10), 5); s != "éé…" {
+		t.Errorf("clip: %q", s)
 	}
 
 	var many, none []string

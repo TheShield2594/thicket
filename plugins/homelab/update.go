@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Safe updates. docker_updates finds containers whose tag has a newer
@@ -441,6 +442,7 @@ func (c rawContainer) changedDefaults(old, next map[string]any) []string {
 	}
 	add := func(what string, was, is any) {
 		if a, b := show(was), show(is); a != b {
+			a, b = fromChange(a, b, 120)
 			out = append(out, what+": "+clip(a, 120)+" → "+clip(b, 120))
 		}
 	}
@@ -486,6 +488,23 @@ func (c rawContainer) changedDefaults(old, next map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// fromChange leaves out what two values start with alike, if either is
+// longer than n and cutting it there would hide where they differ.
+func fromChange(a, b string, n int) (string, string) {
+	i := 0
+	for i < len(a) && i < len(b) && a[i] == b[i] {
+		i++
+	}
+	if max(len(a), len(b)) <= n || i <= n/4 {
+		return a, b
+	}
+	i -= n / 4 // enough to see where it is
+	for i > 0 && !utf8.RuneStart(a[i]) {
+		i--
+	}
+	return "…" + a[i:], "…" + b[i:]
 }
 
 // recreate is the body that creates the same container on ref. Settings
