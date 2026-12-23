@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,13 +110,12 @@ func (l *lab) startDrill(ctx context.Context, ref string) (job, error) {
 		return job{}, err
 	}
 	return l.jobs.start("restore_drill", fmt.Sprintf("%d (%s)", g.VMID, g.Name), "drill", func(ctx context.Context, log jobLog) (string, string) {
-		return p.drill(ctx, log, g, b, need.name, store, l.cfg.DrillPool, l.drillTiming)
+		return p.drill(ctx, log, g, b, store, l.cfg.DrillPool, l.drillTiming)
 	})
 }
 
 // copyNeeds is what a restored copy takes, from the backup's own settings.
 type copyNeeds struct {
-	name         string
 	memory, disk int64 // bytes
 }
 
@@ -150,8 +148,6 @@ func parseNeeds(conf string) copyNeeds {
 		}
 		v = strings.TrimSpace(v)
 		switch {
-		case k == "name", k == "hostname":
-			n.name = v
 		case k == "memory":
 			if m := memoryRE.FindStringSubmatch(v); m != nil {
 				mb, _ := strconv.ParseInt(m[1], 10, 64)
@@ -198,7 +194,7 @@ func (p *proxmox) roomFor(ctx context.Context, node, store string, need copyNeed
 	return nil
 }
 
-func (p *proxmox) drill(ctx context.Context, log jobLog, g pveGuest, b pveBackup, name, store, pool string, tm drillTiming) (string, string) {
+func (p *proxmox) drill(ctx context.Context, log jobLog, g pveGuest, b pveBackup, store, pool string, tm drillTiming) (string, string) {
 	who := fmt.Sprintf("%d (%s)", g.VMID, g.Name)
 	made := time.Unix(b.CTime, 0).UTC().Format("2 Jan 2006 15:04 UTC")
 	fail := func(what string, err error) (string, string) {
@@ -252,7 +248,7 @@ func (p *proxmox) drill(ctx context.Context, log jobLog, g pveGuest, b pveBackup
 	// The restore finished on an id that was free: the copy is ours.
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
-	if cerr := p.remove(cctx, base, g.Node, []string{drillName + strconv.Itoa(id), name}, tm); cerr != nil {
+	if cerr := p.remove(cctx, base, g.Node, drillName+strconv.Itoa(id), tm); cerr != nil {
 		log("deleting the copy: %v", cerr)
 		s := fmt.Sprintf("the restore drill of %s left its copy behind: delete guest %d (%s%d) yourself: %v", who, id, drillName, id, cerr)
 		if err != nil {
@@ -280,7 +276,8 @@ func risky(k string, v any) bool {
 
 func (p *proxmox) guestConfig(ctx context.Context, base string) (map[string]any, error) {
 	var c map[string]any
-	return c, p.do(ctx, "GET", base+"/config", &c)
+	err := p.do(ctx, "GET", base+"/config", &c)
+	return c, err
 }
 
 // isolate removes whatever could let the copy reach the network, the
@@ -391,15 +388,16 @@ func (p *proxmox) bootCopy(ctx context.Context, base string, g pveGuest, tm dril
 	}
 }
 
-// remove deletes the copy, if the guest there still is the copy: by its
-// drill name, or the backup's if it couldn't be renamed.
-func (p *proxmox) remove(ctx context.Context, base, node string, names []string, tm drillTiming) error {
+// remove deletes the copy, if the guest there is called what the drill
+// called it. One that couldn't be renamed is left for the person: nothing
+// else tells it from a guest of theirs that got the same id.
+func (p *proxmox) remove(ctx context.Context, base, node, name string, tm drillTiming) error {
 	c, err := p.guestConfig(ctx, base)
 	if err != nil {
 		return fmt.Errorf("couldn't check that it's still the copy: %w", err)
 	}
-	if n := text(c["name"]) + text(c["hostname"]); !slices.Contains(names, n) {
-		return fmt.Errorf("the guest with that id is now called %q, so it was left alone; check whether it's yours", n)
+	if n := text(c["name"]) + text(c["hostname"]); n != name {
+		return fmt.Errorf("the guest with that id is called %q, not %s, so it was left alone; check that it isn't yours", n, name)
 	}
 	if upid, err := p.form(ctx, "POST", base+"/status/stop", nil); err == nil {
 		_ = p.await(ctx, node, upid, tm.poll, 2*time.Minute)

@@ -21,7 +21,7 @@ type drillPVE struct {
 	restore  string
 	diesSoon bool
 	conf     string // the backup's settings
-	taken    bool   // someone else has the id by the time the drill ends
+	taken    string // someone else has the id by the time the drill ends
 }
 
 func (f *drillPVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -78,8 +78,8 @@ func (f *drillPVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data(nil)
 	case p == "/nodes/n1/qemu/900/status/start":
 		f.running = true
-		if f.taken {
-			f.config = map[string]any{"name": "somebody-elses"}
+		if f.taken != "" {
+			f.config = map[string]any{"name": f.taken}
 		}
 		data("UPID:start")
 	case p == "/nodes/n1/qemu/900/status/current":
@@ -142,17 +142,19 @@ func TestDrillFailures(t *testing.T) {
 // The id can pass to another guest while the drill runs: that one is not
 // the drill's to delete.
 func TestDrillDeletesOnlyItsCopy(t *testing.T) {
-	f := &drillPVE{taken: true}
-	j := runDrill(t, f)
-	got := strings.Join(f.log, " ")
-	if j.State != jobFailed || strings.Contains(got, "DELETE") || strings.Contains(got, "status/stop") || !strings.Contains(j.Summary, "somebody-elses") {
-		t.Errorf("%+v\n%s", j, got)
+	for _, name := range []string{"somebody-elses", "web"} { // web: restored from the same backup
+		f := &drillPVE{taken: name}
+		j := runDrill(t, f)
+		got := strings.Join(f.log, " ")
+		if j.State != jobFailed || strings.Contains(got, "DELETE") || strings.Contains(got, "status/stop") || !strings.Contains(j.Summary, name) {
+			t.Errorf("%s: %+v\n%s", name, j, got)
+		}
 	}
 }
 
 func TestDrillNeedsWhatTheBackupNeeds(t *testing.T) {
 	n := parseNeeds("name: web\nmemory: current=4096\nscsi0: a:1,size=32G\nscsi1: a:2,size=512M,backup=0\nide2: local:iso/x.iso,media=cdrom,size=4G\nmp0: a:3,mp=/x,size=1T\n[old]\nmemory: 1\n")
-	if n.name != "web" || n.memory != 4<<30 || n.disk != 32<<30+1<<40 {
+	if n.memory != 4<<30 || n.disk != 32<<30+1<<40 {
 		t.Errorf("%+v", n)
 	}
 	// The guest has 1 GB today, and had 64 GB when it was backed up.

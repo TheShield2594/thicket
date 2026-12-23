@@ -250,7 +250,9 @@ func redactCompose(s string) string {
 			lines[i] = m[1] + "[hidden]"
 		}
 	}
-	return urlUser.ReplaceAllStringFunc(strings.Join(lines, "\n"), func(u string) string {
+	// A NUL, which YAML can't hold, keeps the addresses of a list apart.
+	s = nextURL.ReplaceAllString(strings.Join(lines, "\n"), ",\x00$1")
+	s = urlUser.ReplaceAllStringFunc(s, func(u string) string {
 		user, pw, both := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(u, "://"), "@"), ":")
 		switch {
 		case both && !varRef.MatchString(pw):
@@ -260,6 +262,7 @@ func redactCompose(s string) string {
 		}
 		return u
 	})
+	return strings.ReplaceAll(s, "\x00", "")
 }
 
 // varRef is a value that only names a variable. One with a default
@@ -267,8 +270,12 @@ func redactCompose(s string) string {
 var varRef = regexp.MustCompile(`^(\$\{\w+(:?\?[^}]*)?\}|\$[A-Za-z_]\w*)$`)
 
 // urlUser matches who signs in to an address: postgres://app:pw@db. A
-// password can hold a $, a slash or an @.
-var urlUser = regexp.MustCompile(`://([^\s:/@"']*:[^\s"',]+|[^\s:/@"']+)@`)
+// password can hold a $, a slash, a comma, an @ or a quote; a quote before
+// a delimiter ends the value.
+var urlUser = regexp.MustCompile(`://([^\s:/@"'\x00]*:(?:[^\s"'\x00]|''|["'][^\s"',:\]}\x00])+|[^\s:/@"'\x00]+)@`)
+
+// nextURL is where the next address of a comma-separated list starts.
+var nextURL = regexp.MustCompile(`,([A-Za-z][A-Za-z0-9+.-]*://)`)
 
 func (p *portainer) stackFile(ctx context.Context, id int) (string, error) {
 	var f struct {

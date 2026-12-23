@@ -65,7 +65,8 @@ func (d *docker) image(ctx context.Context, ref string) (dockerImage, error) {
 		}
 		return i, err
 	}
-	return i, decodeNumbers(b, &i)
+	err = decodeNumbers(b, &i)
+	return i, err
 }
 
 // decodeNumbers keeps big numbers exact: a container's settings are sent
@@ -349,7 +350,8 @@ func (d *docker) full(ctx context.Context, name string) (rawContainer, error) {
 		return nil, err
 	}
 	var c rawContainer
-	return c, decodeNumbers(b, &c)
+	err = decodeNumbers(b, &c)
+	return c, err
 }
 
 func obj(v any) map[string]any { m, _ := v.(map[string]any); return m }

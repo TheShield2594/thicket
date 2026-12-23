@@ -700,6 +700,11 @@ func TestRedactAddresses(t *testing.T) {
 		"U: ssh://git@github.com/a/b":                    "U: ssh://git@github.com/a/b",
 		"U: http://web:8080/x":                           "U: http://web:8080/x",
 		"U: redis://:hunter2@r,redis://:hunter3@s":       "U: redis://:[hidden]@r,redis://:[hidden]@s",
+		"U: postgres://app:one,two@db/app":               "U: postgres://app:[hidden]@db/app",
+		"U: mongodb://app:one,two@a:1,b:2/app":           "U: mongodb://app:[hidden]@a:1,b:2/app",
+		"U: redis://r:6379,redis://:a,b@s":               "U: redis://r:6379,redis://:[hidden]@s",
+		"U: postgres://app:it's@db/app":                  "U: postgres://app:[hidden]@db/app",
+		`U: ["http://web:80","me@home"]`:                 `U: ["http://web:80","me@home"]`,
 		"DB_PASSWORD: ${DB_PW:-letmein}":                 "DB_PASSWORD: [hidden]",
 		"DB_PASSWORD: ${DB_PW:?set it}":                  "DB_PASSWORD: ${DB_PW:?set it}",
 	} {
