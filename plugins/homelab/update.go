@@ -314,6 +314,10 @@ func (l *lab) updatePlan(ctx context.Context, d *docker, name string) (map[strin
 		out["new_note"] = err.Error()
 	} else {
 		out["new"] = next
+	}
+	if next.config == nil {
+		out["changed_defaults_note"] = "the new image's defaults couldn't be read, so settings the container has from its image may change without being listed: tell the person before they decide"
+	} else {
 		if ch := c.changedDefaults(have.Config, next.config); len(ch) > 0 {
 			out["changed_defaults"] = ch
 			out["changed_defaults_note"] = "the image's own defaults for these change, and the container follows them. Docker doesn't record whether the person set the same value themselves: tell them, and if they need the old value, it has to be changed in the compose file or stack instead"
@@ -430,19 +434,20 @@ func (c rawContainer) changedDefaults(old, next map[string]any) []string {
 			return "nothing"
 		}
 		if s, ok := v.(string); ok {
-			return clip(s, 120)
+			return s
 		}
 		b, _ := json.Marshal(v)
-		return clip(string(b), 120)
+		return string(b)
 	}
 	add := func(what string, was, is any) {
 		if a, b := show(was), show(is); a != b {
-			out = append(out, what+": "+a+" → "+b)
+			out = append(out, what+": "+clip(a, 120)+" → "+clip(b, 120))
 		}
 	}
 	cfg := c.config()
-	for _, k := range []string{"User", "WorkingDir", "Entrypoint", "Cmd"} {
-		if show(cfg[k]) == show(old[k]) { // unset can be "" or absent
+	same := func(k string) bool { return show(cfg[k]) == show(old[k]) } // unset can be "" or absent
+	for _, k := range []string{"User", "WorkingDir", "Entrypoint", "Cmd", "StopSignal", "Healthcheck", "Shell"} {
+		if same(k) && (k != "Cmd" || same("Entrypoint")) { // recreate keeps them together
 			add(k, old[k], next[k])
 		}
 	}
@@ -465,7 +470,22 @@ func (c rawContainer) changedDefaults(old, next map[string]any) []string {
 			out = append(out, "port "+k+" is no longer one the image names")
 		}
 	}
-	return out[:min(len(out), 30)]
+	labels, was, is := obj(cfg["Labels"]), obj(old["Labels"]), obj(next["Labels"])
+	for _, k := range sortedAny(was) {
+		// These only describe the image, and change with every build.
+		if strings.HasPrefix(k, "org.opencontainers.image.") || strings.HasPrefix(k, "org.label-schema.") {
+			continue
+		}
+		if labels[k] == was[k] {
+			add("label "+k, was[k], is[k])
+		}
+	}
+	for _, k := range sortedAny(obj(old["Volumes"])) {
+		if _, still := obj(next["Volumes"])[k]; !still {
+			out = append(out, "volume "+k+" is no longer one the image names; the container keeps the one it has there")
+		}
+	}
+	return out
 }
 
 // recreate is the body that creates the same container on ref. Settings
@@ -677,16 +697,24 @@ func (d *docker) update(ctx context.Context, log jobLog, c rawContainer, ref ima
 		if err := d.send(rctx, "POST", "/containers/"+c.id()+"/rename?name="+url.QueryEscape(name), nil, nil); err != nil {
 			log("renaming the old container back: %v", err) // it may never have been renamed
 		}
-		if err := d.send(rctx, "POST", "/containers/"+c.id()+"/start", nil, nil); err != nil {
-			return jobFailed, fmt.Sprintf("the update of %s failed (%s) and the old container didn't start again: %v. It needs you now", who, why, err)
-		}
-		log("the old container is running again")
+		serr := d.send(rctx, "POST", "/containers/"+c.id()+"/start", nil, nil)
+		names := ""
 		if now, err := d.full(rctx, c.id()); err != nil || now.name() != name {
 			is := name + oldSuffix
 			if err == nil {
 				is = now.name()
 			}
-			return jobFailed, fmt.Sprintf("the update of %s failed (%s). The old container runs again, but couldn't get its name back: it should be called %s now, and what's left of the new one may still be called %s. Remove that one and rename the old one", who, why, is, name)
+			names = fmt.Sprintf("couldn't get its name back: it should be called %s now, and what's left of the new one may still be called %s. Remove that one and rename the old one", is, name)
+		}
+		if serr != nil {
+			if names != "" {
+				names = ". It also " + names
+			}
+			return jobFailed, fmt.Sprintf("the update of %s failed (%s) and the old container didn't start again: %v. It needs you now%s", who, why, serr, names)
+		}
+		log("the old container is running again")
+		if names != "" {
+			return jobFailed, fmt.Sprintf("the update of %s failed (%s). The old container runs again, but %s", who, why, names)
 		}
 		return jobRolledBack, fmt.Sprintf("the update of %s failed (%s), so it's back on the old image", who, why)
 	}

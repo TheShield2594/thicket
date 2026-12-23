@@ -15,20 +15,22 @@ import (
 // engine is a small Docker Engine with one container, "app", and one
 // image tag that can be pulled.
 type engine struct {
-	mu      sync.Mutex
-	byID    map[string]map[string]any // id -> container
-	names   map[string]string         // name -> id
-	log     []string
-	created map[string]any
-	newDies bool // the new image's container exits
-	moved   bool // the tag moves just before the container is created
-	lost    bool // the answer to the create gets lost
-	stuck   bool // the new container can't be deleted
-	noStart bool // the new container can't even start
-	pulled  bool
-	image   string
-	digest  string
-	extra   string // another container in the list
+	mu       sync.Mutex
+	byID     map[string]map[string]any // id -> container
+	names    map[string]string         // name -> id
+	log      []string
+	created  map[string]any
+	newDies  bool // the new image's container exits
+	moved    bool // the tag moves just before the container is created
+	lost     bool // the answer to the create gets lost
+	stuck    bool // the new container can't be deleted
+	noStart  bool // the new container can't even start
+	oldStays bool // the old container can't start again
+	noMeta   bool // the registry doesn't give the new image's settings
+	pulled   bool
+	image    string
+	digest   string
+	extra    string // another container in the list
 }
 
 func mustJSON(s string) map[string]any {
@@ -115,7 +117,7 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			e.names[r.URL.Query().Get("name")] = id
 		case "start":
 			e.log = append(e.log, "start "+id)
-			if id == "newid" && e.noStart {
+			if id == "newid" && e.noStart || id != "newid" && e.oldStays {
 				http.Error(w, `{"message":"port is already allocated"}`, 500)
 				return
 			}
@@ -129,6 +131,7 @@ const digestNew = "sha256:bbb"
 func updateLab(t *testing.T) (*lab, *engine) {
 	t.Helper()
 	var regHost string
+	var e *engine
 	reg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/token" {
 			fmt.Fprint(w, `{"token":"anon"}`)
@@ -150,6 +153,12 @@ func updateLab(t *testing.T) (*lab, *engine) {
 		case "/v2/me/app/manifests/sha256:amd":
 			fmt.Fprint(w, `{"config":{"digest":"sha256:cfg"}}`)
 		case "/v2/me/app/blobs/sha256:cfg":
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if e.noMeta {
+				w.WriteHeader(500)
+				return
+			}
 			fmt.Fprint(w, `{"created":"2026-02-01T00:00:00Z","config":{"Labels":{"org.opencontainers.image.version":"2.0","org.opencontainers.image.source":"https://github.com/me/app"}}}`)
 		default:
 			w.WriteHeader(404)
@@ -157,7 +166,7 @@ func updateLab(t *testing.T) (*lab, *engine) {
 	}))
 	t.Cleanup(reg.Close)
 	regHost = strings.TrimPrefix(reg.URL, "http://")
-	e := &engine{image: regHost + "/me/app:1", digest: digestNew, names: map[string]string{"app": "oldid0123456789"}}
+	e = &engine{image: regHost + "/me/app:1", digest: digestNew, names: map[string]string{"app": "oldid0123456789"}}
 	e.byID = map[string]map[string]any{"oldid0123456789": mustJSON(`{"Id":"oldid0123456789","Name":"/app","Image":"sha256:old","RestartCount":0,"State":{"Running":true},
 	 "Config":{"Image":"` + e.image + `","Hostname":"oldid0123456","Env":["PATH=/bin","APP_VERSION=1","SECRET=s"],"Cmd":["run"],"Entrypoint":["/init"],"WorkingDir":"/app",
 	  "Labels":{"org.opencontainers.image.version":"1.0","com.docker.compose.project":"site"}},
@@ -202,6 +211,15 @@ func TestUpdatePlan(t *testing.T) {
 	}
 	if strings.Contains(out, "v0.9") || strings.Contains(out, "SECRET") {
 		t.Errorf("plan: %s", out)
+	}
+
+	l, e := updateLab(t)
+	e.noMeta = true
+	if p, err = l.updatePlan(t.Context(), l.docker[0], "app"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ = asJSON(p); !strings.Contains(out, "without being listed") {
+		t.Errorf("a plan that can't tell what changes must say so: %s", out)
 	}
 }
 
@@ -268,7 +286,13 @@ func TestUpdateRollsBack(t *testing.T) {
 func TestRollbackThatCantTakeTheNameBack(t *testing.T) {
 	l, e := updateLab(t)
 	e.newDies, e.stuck = true, true
-	if j := runUpdate(t, l); j.State != jobFailed || !strings.Contains(j.Summary, "app-thicket-old") {
+	if j := runUpdate(t, l); j.State != jobFailed || !strings.Contains(j.Summary, "runs again") || !strings.Contains(j.Summary, "app-thicket-old") {
+		t.Errorf("%+v", j)
+	}
+
+	l, e = updateLab(t)
+	e.newDies, e.stuck, e.oldStays = true, true, true
+	if j := runUpdate(t, l); j.State != jobFailed || !strings.Contains(j.Summary, "didn't start again") || !strings.Contains(j.Summary, "app-thicket-old") {
 		t.Errorf("%+v", j)
 	}
 }
@@ -296,6 +320,34 @@ func TestChangedDefaults(t *testing.T) {
 	got := strings.Join(c.changedDefaults(old, next), "; ")
 	if got != "User: nothing → app; PORT: 8080 → 9090; port 8080/tcp is no longer one the image names" {
 		t.Error(got)
+	}
+
+	c = rawContainer(mustJSON(`{"Config":{"StopSignal":"SIGTERM","Healthcheck":{"Test":["CMD","a"]},"Entrypoint":["mine"],"Cmd":["run"],
+		"Labels":{"role":"web","own":"1","org.opencontainers.image.version":"1"},"Env":["LONG=` + strings.Repeat("x", 200) + `a"]}}`))
+	old = mustJSON(`{"StopSignal":"SIGTERM","Healthcheck":{"Test":["CMD","a"]},"Entrypoint":["run"],"Cmd":["run"],"Volumes":{"/data":{}},
+		"Labels":{"role":"web","own":"0","org.opencontainers.image.version":"1"},"Env":["LONG=` + strings.Repeat("x", 200) + `a"]}`)
+	next = mustJSON(`{"StopSignal":"SIGINT","Entrypoint":["run"],"Cmd":["go"],
+		"Labels":{"role":"api","own":"2","org.opencontainers.image.version":"2"},"Env":["LONG=` + strings.Repeat("x", 200) + `b"]}`)
+	got = strings.Join(c.changedDefaults(old, next), "; ")
+	for _, want := range []string{"StopSignal: SIGTERM → SIGINT", "Healthcheck: ", "label role: web → api", "volume /data ", "LONG: "} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	for _, not := range []string{"Cmd", "own", "opencontainers"} { // kept, or only describes the image
+		if strings.Contains(got, not) {
+			t.Errorf("%q in %s", not, got)
+		}
+	}
+
+	var many, none []string
+	for i := range 40 {
+		many = append(many, fmt.Sprintf(`"V%d=1"`, i))
+		none = append(none, fmt.Sprintf(`"V%d=2"`, i))
+	}
+	env := func(vs []string) map[string]any { return mustJSON(`{"Env":[` + strings.Join(vs, ",") + `]}`) }
+	if n := len(rawContainer{"Config": env(many)}.changedDefaults(env(many), env(none))); n != 40 {
+		t.Errorf("%d of 40 changes listed", n)
 	}
 }
 
