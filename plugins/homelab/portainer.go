@@ -250,8 +250,16 @@ func redactCompose(s string) string {
 			lines[i] = m[1] + "[hidden]"
 		}
 	}
+	// Before the addresses: a password=a@b in one would end it at the wrong @.
+	s = secretParam.ReplaceAllStringFunc(strings.Join(lines, "\n"), func(p string) string {
+		m := secretParam.FindStringSubmatch(p)
+		if varRef.MatchString(m[2]) {
+			return p
+		}
+		return m[1] + "[hidden]" + m[3]
+	})
 	// A NUL, which YAML can't hold, keeps the addresses of a list apart.
-	s = nextURL.ReplaceAllString(strings.Join(lines, "\n"), "$1\x00$2")
+	s = nextURL.ReplaceAllString(s, "$1\x00$2")
 	s = urlUser.ReplaceAllStringFunc(s, func(u string) string {
 		user, pw, both := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(u, "://"), "@"), ":")
 		if len(user) >= 16 && !varRef.MatchString(user) { // may be a token
@@ -265,6 +273,13 @@ func redactCompose(s string) string {
 		}
 		return "://" + user + ":" + pw + "@"
 	})
+	s = bareUser.ReplaceAllStringFunc(s, func(u string) string {
+		m := bareUser.FindStringSubmatch(u)
+		if m[3] != "" || varRef.MatchString(m[2]) {
+			return u
+		}
+		return m[1] + ":[hidden]@"
+	})
 	return strings.ReplaceAll(s, "\x00", "")
 }
 
@@ -276,6 +291,15 @@ var varRef = regexp.MustCompile(`^(\$\{\w+(:?\?[^}]*)?\}|\$[A-Za-z_]\w*)$`)
 // put any character in a password, so it runs to the last @ before a space:
 // hiding too much is better than showing part of one.
 var urlUser = regexp.MustCompile(`://([^\s:/\x00]*:[^\s\x00]+|[^\s:/@\x00]+)@`)
+
+// bareUser matches the same without a scheme, as Go's MySQL driver takes it:
+// app:pw@tcp(db:3306). An image pinned by digest (app:1@sha256:...) looks
+// alike, and is told apart by what follows.
+var bareUser = regexp.MustCompile(`([^\s:/@"'=\x00]+):((?:[^\s/\x00]|/[^\s/\x00])[^\s\x00]*)@(sha\d+:)?`)
+
+// secretParam matches a secret given by name inside a value: ?password=x in
+// an address, --token=x in a command, Password=x in a connection string.
+var secretParam = regexp.MustCompile(`(?im)([\w.-]*(?:PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIALS?)[\w.-]*=)((?:\$\{[^}\n]*\}|"[^"\n]*"|'[^'\n]*'|[^&\s])+?)(["'\]},]*(?:[&\s]|$))`)
 
 // nextURL is where the next address of a comma-separated list starts.
 var nextURL = regexp.MustCompile(`(,["']?)([A-Za-z][A-Za-z0-9+.-]*://)`)

@@ -334,6 +334,9 @@ func TestChangedDefaults(t *testing.T) {
 			t.Errorf("no %q in %s", want, got)
 		}
 	}
+	if !strings.Contains(got, "xa → ") || !strings.Contains(got, "xb") {
+		t.Errorf("a change late in a long value doesn't show: %s", got)
+	}
 	for _, not := range []string{"Cmd", "own", "opencontainers"} { // kept, or only describes the image
 		if strings.Contains(got, not) {
 			t.Errorf("%q in %s", not, got)
