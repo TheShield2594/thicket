@@ -15,7 +15,7 @@ func TestHomelabBotPrompt(t *testing.T) {
 		"the homelab bot in this Thicket",
 		"## Looking after the homelab", "docker_inspect", `tool "homelab_issues"`,
 		"First-run onboarding (you are the homelab bot)", "Get to know the lab", "call homelab_overview",
-		"## One bot",
+		"## One bot", "lab_changes first", "docker_update_plan explains one",
 	} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("homelab bot prompt missing %q", want)
@@ -32,6 +32,9 @@ func TestHomelabBotPrompt(t *testing.T) {
 
 	// Not connected: say so, and how to set it up, never guess.
 	down := hostPrompt(owner, func(in *promptInput) { in.homelab = true })
+	if strings.Contains(down, "## History, updates and drills") {
+		t.Error("guidance for tools it doesn't have now is paid for with every reply")
+	}
 	if !strings.Contains(down, "isn't connected right now") || !strings.Contains(down, "HOMELAB_DOCKER_HOSTS") || !strings.Contains(down, "never in chat") {
 		t.Error("a disconnected plugin isn't explained")
 	}

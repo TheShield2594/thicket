@@ -322,6 +322,7 @@ func New(ctx context.Context, cfg *config.Config, version string, opts Options) 
 	a.Chars.OnLoad(a.Web.RosterChanged)
 	a.Web.Memories = a.Engine
 	a.Web.Lab = a.labStatus
+	a.Web.LabHistory = func(ctx context.Context) (any, error) { return a.Engine.LabHistory(ctx) }
 	a.Web.Digest = a.Engine
 	a.Web.BaseURL = cfg.WebBaseURL()
 	a.Web.Joined = a.Engine.WebJoined
@@ -611,6 +612,7 @@ func (a *App) Run(parent context.Context) error {
 	goRun("memory", func() { a.Reviewer.Run(ctx) })
 	goRun("initiative", func() { a.Engine.RunInitiative(ctx) })
 	goRun("triggers", func() { a.Engine.RunTriggers(ctx) })
+	goRun("lab", func() { a.Engine.RunLab(ctx) })
 	goRun("characters", func() {
 		a.Chars.Watch(ctx, 10*time.Second, func(errs []character.LoadError) {
 			for _, e := range errs {
@@ -715,6 +717,9 @@ func (a *App) maintenance(ctx context.Context) {
 		}
 		if err := a.DB.PruneActivity(ctx, 90*24*time.Hour); err != nil {
 			a.Log.Error("prune activity", "err", err)
+		}
+		if err := a.DB.PruneLab(ctx); err != nil {
+			a.Log.Error("prune homelab history", "err", err)
 		}
 		if ok, _ := a.DB.ClaimNotice(ctx, "snapshot", 23*time.Hour); ok {
 			if path, err := backup.Snapshot(ctx, a.DB, filepath.Join(a.Cfg.DataDir, "backups"), 7); err != nil {

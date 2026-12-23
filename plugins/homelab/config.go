@@ -24,6 +24,14 @@ type config struct {
 	Portainer   *apiTarget
 	WarnPercent float64 // storage at or above this is an issue
 	ReadOnly    bool    // no tools that change anything are offered
+	Checks      []checkTarget
+	Depends     depGraph
+	Ignore      []string // issue ids, * allowed, that are never reported
+	// Restore drills (drill.go) are off unless switched on: they need a
+	// token that may create and delete guests.
+	Drills       bool
+	DrillStorage string // where drills restore to
+	DrillPool    string // the Proxmox pool drills live in, to keep that token to it
 }
 
 // apiTarget is one Proxmox or TrueNAS server.
@@ -89,6 +97,17 @@ func loadConfig(getenv func(string) string) (*config, error) {
 		}
 	}
 	c.ReadOnly = truthy(getenv("HOMELAB_READ_ONLY"))
+	var err error
+	if c.Checks, err = parseChecks(getenv("HOMELAB_CHECKS")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if c.Depends, err = parseDepends(getenv("HOMELAB_DEPENDS")); err != nil {
+		problems = append(problems, err.Error())
+	}
+	c.Ignore = splitList(getenv("HOMELAB_IGNORE"))
+	c.Drills = truthy(getenv("HOMELAB_RESTORE_DRILLS"))
+	c.DrillStorage = strings.TrimSpace(getenv("HOMELAB_DRILL_STORAGE"))
+	c.DrillPool = strings.TrimSpace(getenv("HOMELAB_DRILL_POOL"))
 	if len(problems) > 0 {
 		return c, errors.New(strings.Join(problems, "; "))
 	}

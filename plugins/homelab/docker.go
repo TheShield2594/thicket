@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,17 +91,33 @@ type containerSummary struct {
 	Project string            `json:"compose_project,omitempty"`
 	Ignored bool              `json:"ignored,omitempty"`
 	labels  map[string]string // not shown
+	imageID string
+	layout  string // ports, mounts and networks, to notice when they change
 }
 
 var healthRE = regexp.MustCompile(`\((healthy|unhealthy|health: starting)\)`)
 
 func (d *docker) containers(ctx context.Context) ([]containerSummary, error) {
 	var raw []struct {
-		Names  []string
-		Image  string
-		State  string
-		Status string
-		Labels map[string]string
+		Names   []string
+		Image   string
+		ImageID string
+		State   string
+		Status  string
+		Labels  map[string]string
+		Ports   []struct {
+			IP          string
+			PrivatePort int
+			PublicPort  int
+			Type        string
+		}
+		Mounts []struct {
+			Type        string
+			Name        string
+			Source      string
+			Destination string
+		}
+		NetworkSettings struct{ Networks map[string]any }
 	}
 	if _, err := d.do(ctx, "GET", "/containers/json?all=true", &raw); err != nil {
 		return nil, err
@@ -111,11 +128,29 @@ func (d *docker) containers(ctx context.Context) ([]containerSummary, error) {
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")
 		}
-		s := containerSummary{Host: d.host.Name, Name: name, Image: c.Image, State: c.State, Status: c.Status, labels: c.Labels,
+		s := containerSummary{Host: d.host.Name, Name: name, Image: c.Image, State: c.State, Status: c.Status, labels: c.Labels, imageID: c.ImageID,
 			Project: c.Labels["com.docker.compose.project"], Ignored: truthy(c.Labels["homelab.ignore"])}
 		if m := healthRE.FindStringSubmatch(c.Status); m != nil {
 			s.Health = strings.TrimPrefix(m[1], "health: ")
 		}
+		var parts []string
+		for _, p := range c.Ports {
+			if p.PublicPort > 0 { // published ones; Docker lists the rest only while it runs
+				parts = append(parts, fmt.Sprintf("port %d:%d/%s", p.PublicPort, p.PrivatePort, p.Type))
+			}
+		}
+		for _, m := range c.Mounts {
+			from := m.Source
+			if m.Type == "volume" {
+				from = m.Name
+			}
+			parts = append(parts, "mount "+from+":"+m.Destination)
+		}
+		for n := range c.NetworkSettings.Networks {
+			parts = append(parts, "network "+n)
+		}
+		sort.Strings(parts)
+		s.layout = strings.Join(slices.Compact(parts), ", ")
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -243,6 +278,14 @@ func (d *docker) inspect(ctx context.Context, name string) (map[string]any, erro
 		out["compose_service"] = raw.Config.Labels["com.docker.compose.service"]
 	}
 	return out, nil
+}
+
+// restartCount is how many times Docker's restart policy restarted the
+// container since it was last started by hand.
+func (d *docker) restartCount(ctx context.Context, name string) (int, error) {
+	var raw struct{ RestartCount int }
+	_, err := d.do(ctx, "GET", "/containers/"+url.PathEscape(name)+"/json", &raw)
+	return raw.RestartCount, err
 }
 
 // logs returns the last lines a container wrote, stdout and stderr

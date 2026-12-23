@@ -81,7 +81,22 @@ func (s *server) tools() []tool {
 				return asJSON(is)
 			}},
 	}
+	ts = append(ts, tool{name: "homelab_snapshot", readOnly: true,
+		desc:  "For Thicket's own history of the lab (docs/homelab.md).",
+		props: map[string]any{"full": map[string]any{"type": "boolean", "description": "Also the numbers and the setup, not only the issues."}},
+		run: func(ctx context.Context, a argReader) (string, error) {
+			return compactJSON(l.snapshot(ctx, a.yes("full")))
+		}})
+	if len(l.cfg.Checks) > 0 {
+		ts = append(ts, tool{name: "homelab_checks", readOnly: true,
+			desc: "Runs the outside-in checks now: does each site load, port answer, name resolve, and how many days its certificate has left.",
+			run: func(ctx context.Context, _ argReader) (string, error) {
+				return asJSON(l.runChecks(ctx))
+			}})
+	}
+	ts = append(ts, l.jobTools()...)
 	if l.hasDocker() {
+		ts = append(ts, l.updateTools()...)
 		hostProp := strProp("Docker host name (" + l.dockerNames() + "). Optional when the container's name is unique.")
 		ts = append(ts,
 			tool{name: "docker_containers", readOnly: true,
@@ -179,6 +194,11 @@ func (s *server) tools() []tool {
 					if err != nil {
 						return "", err
 					}
+					release, ok := l.jobs.hold("docker:" + d.host.Name)
+					if !ok {
+						return "", errUpdating
+					}
+					defer release()
 					if err := l.guard.allow("container " + name + " on " + d.host.Name); err != nil {
 						return "", err
 					}
@@ -200,6 +220,11 @@ func (s *server) tools() []tool {
 					if err != nil {
 						return "", err
 					}
+					release, ok := l.jobs.hold("docker:" + d.host.Name)
+					if !ok {
+						return "", errUpdating
+					}
+					defer release()
 					act := a.str("action")
 					if err := d.action(ctx, name, act); err != nil {
 						return "", err
@@ -209,6 +234,27 @@ func (s *server) tools() []tool {
 		}
 	}
 	if p := l.proxmox; p != nil {
+		ts = append(ts, tool{name: "proxmox_backups", readOnly: true, desc: "Proxmox backup jobs (on or off, schedule, what they cover), guests no job covers, and the backups that ran in the last two weeks.",
+			run: func(ctx context.Context, _ argReader) (string, error) {
+				v, err := p.backupReport(ctx)
+				if err != nil {
+					return "", err
+				}
+				return asJSON(v)
+			}})
+		if l.cfg.Drills && !l.cfg.ReadOnly {
+			ts = append(ts, tool{name: "proxmox_restore_drill",
+				desc:     "Proves a guest's newest backup works: restores it to a spare id, without network or host devices, boots it, checks it came up and deletes the copy. The real guest isn't touched. Asks the person first. Takes minutes to an hour; follow it with homelab_job.",
+				props:    map[string]any{"guest": strProp("The vmid (e.g. 101) or the guest's name.")},
+				required: []string{"guest"},
+				run: func(ctx context.Context, a argReader) (string, error) {
+					j, err := l.startDrill(ctx, a.str("guest"))
+					if err != nil {
+						return "", err
+					}
+					return l.jobAnswer(ctx, j.ID, jobWait)
+				}})
+		}
 		ts = append(ts,
 			tool{name: "proxmox_nodes", readOnly: true, desc: "Proxmox VE nodes: online or not, CPU and memory use, uptime.",
 				run: func(ctx context.Context, _ argReader) (string, error) {

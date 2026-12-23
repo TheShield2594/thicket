@@ -84,6 +84,7 @@ type Engine struct {
 	Mail          *mail.Client
 	mailNudgeOnce sync.Once
 	mailNudgeCh   chan struct{}
+	labSeen       atomic.Int64   // when the lab watch last read everything (labwatch.go)
 	pollBusy      sync.Map       // trigger job id -> *atomic.Bool: a poll in flight (true: another was asked for meanwhile)
 	mailWork      sync.WaitGroup // RunMail's goroutines
 	mailAllowMu   sync.Mutex     // allowlist changes and their undo, one at a time

@@ -4,8 +4,32 @@ All notable changes are listed here. Thicket uses small releases and
 versioned database migrations; upgrades never require manual steps unless
 stated.
 
-## Unreleased: the homelab bot, kill switch, sandboxing, sprig owners, "remember this" and presence (schema v37)
+## Unreleased: the homelab bot, kill switch, sandboxing, sprig owners, "remember this" and presence (schema v38)
 
+- **The lab has a memory.** Thicket records every problem from start to
+  end, what changed (images, stack files, guest settings, versions) and
+  how disks fill. You hear when something is over, Patch sees the recent
+  changes and past incidents with every new issue, and warns when a disk
+  will be full within 14 days. New tools `lab_history`, `lab_changes` and
+  `lab_trends`; the web app's lab panel shows it to admins. See
+  [History](docs/homelab.md#history).
+- **Safe updates.** Patch finds containers with a newer image, reads the
+  release notes, and after your OK updates one with the same settings and
+  volumes. If it doesn't stay healthy, the old one is put back. Socket
+  proxies need `IMAGES=1`. See [Safe updates](docs/homelab.md#safe-updates).
+- **Restore drills** (`HOMELAB_RESTORE_DRILLS`, off by default): restore a
+  Proxmox backup to a spare guest without network, boot it, delete it. See
+  [Restore drills](docs/homelab.md#restore-drills).
+- **Fewer, better alerts.** One failure is one alert, listing what it took
+  down (`HOMELAB_DEPENDS`). Critical issues get through at any hour
+  (`homelab.critical_anytime`, on by default). At a spend cap the lab is
+  still watched and issues arrive as plain alerts; before, they waited
+  until the cap reset. A changing percentage no longer alerts again.
+- **More is noticed.** Containers that die every few minutes, Proxmox
+  backup jobs that are off or didn't run, and your own checks of sites,
+  ports, DNS and certificates (`HOMELAB_CHECKS`). `homelab.heartbeat_url`
+  lets an outside service tell you when Thicket itself is down. Update the
+  `thicket-homelab` container along with Thicket.
 - **Push-to-talk in the web app.** Hold the microphone (or Space) to
   talk and let go to send; Patch's spoken reply plays on its own as it
   arrives, a sentence or so at a time, and talking again stops it. What

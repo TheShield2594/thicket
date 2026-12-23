@@ -246,12 +246,39 @@ var secretLine = regexp.MustCompile(`(?i)^(\s*-?\s*"?[A-Z0-9_.-]*(PASS|PASSWORD|
 func redactCompose(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		if m := secretLine.FindStringSubmatch(l); m != nil && !strings.HasPrefix(strings.TrimSpace(m[3]), "${") {
+		if m := secretLine.FindStringSubmatch(l); m != nil && !varRef.MatchString(strings.TrimSpace(m[3])) {
 			lines[i] = m[1] + "[hidden]"
 		}
 	}
-	return strings.Join(lines, "\n")
+	// A NUL, which YAML can't hold, keeps the addresses of a list apart.
+	s = nextURL.ReplaceAllString(strings.Join(lines, "\n"), "$1\x00$2")
+	s = urlUser.ReplaceAllStringFunc(s, func(u string) string {
+		user, pw, both := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(u, "://"), "@"), ":")
+		if len(user) >= 16 && !varRef.MatchString(user) { // may be a token
+			user = "[hidden]"
+		}
+		if !both {
+			return "://" + user + "@"
+		}
+		if !varRef.MatchString(pw) {
+			pw = "[hidden]"
+		}
+		return "://" + user + ":" + pw + "@"
+	})
+	return strings.ReplaceAll(s, "\x00", "")
 }
+
+// varRef is a value that only names a variable. One with a default
+// (${X:-secret}) holds a value itself.
+var varRef = regexp.MustCompile(`^(\$\{\w+(:?\?[^}]*)?\}|\$[A-Za-z_]\w*)$`)
+
+// urlUser matches who signs in to an address: postgres://app:pw@db. People
+// put any character in a password, so it runs to the last @ before a space:
+// hiding too much is better than showing part of one.
+var urlUser = regexp.MustCompile(`://([^\s:/\x00]*:[^\s\x00]+|[^\s:/@\x00]+)@`)
+
+// nextURL is where the next address of a comma-separated list starts.
+var nextURL = regexp.MustCompile(`(,["']?)([A-Za-z][A-Za-z0-9+.-]*://)`)
 
 func (p *portainer) stackFile(ctx context.Context, id int) (string, error) {
 	var f struct {

@@ -922,9 +922,11 @@ async function loadLab(manual) {
   if (manual) renderPanel();
   const session = S.session;
   try {
-    const r = await api('/api/lab');
+    const past = api('/api/lab/history').catch(() => null).then((p) => { if (session === S.session) S.labPast = p; });
+    const [r] = await Promise.allSettled([api('/api/lab'), past]);
+    if (r.status === 'rejected') throw r.reason;
     if (session !== S.session) return;
-    S.lab = r;
+    S.lab = r.value;
   } catch (e) {
     if (session !== S.session) return;
     S.lab = { connected: true, error: e.message };
@@ -951,14 +953,16 @@ function labView() {
   const lab = S.lab;
   const name = S.bot?.name || 'Patch';
   if (!lab) { if (!S.labBusy) loadLab(); return h('p.d-empty', {}, 'Checking the lab…'); }
+  const bar = (pctUsed) => h('span.meter', { style: { '--p': Math.min(100, pctUsed || 0) + '%' }, 'aria-hidden': 'true' }, h('i'));
+  // What's stored helps most while the lab itself can't be read.
   if (!lab.connected) {
-    return h('div.lab-empty', {},
+    return [h('div.lab-empty', {},
       h('p', {}, 'The homelab plugin isn’t connected, so I can’t see the lab.'),
-      h('p.d-empty', {}, 'In docker-compose.yml, give the homelab service what to watch: HOMELAB_DOCKER_HOSTS, HOMELAB_PORTAINER_URL, HOMELAB_PROXMOX_URL, HOMELAB_TRUENAS_URL and their keys. Then docker compose up -d. docs/homelab.md walks through it.'));
+      h('p.d-empty', {}, 'In docker-compose.yml, give the homelab service what to watch: HOMELAB_DOCKER_HOSTS, HOMELAB_PORTAINER_URL, HOMELAB_PROXMOX_URL, HOMELAB_TRUENAS_URL and their keys. Then docker compose up -d. docs/homelab.md walks through it.')), ...labPast(bar)];
   }
-  if (lab.error) return h('div.lab-empty', {}, h('p.err', {}, 'Couldn’t read the lab: ' + lab.error));
+  if (lab.error) return [h('div.lab-empty', {}, h('p.err', {}, 'Couldn’t read the lab: ' + lab.error)), ...labPast(bar)];
   const ov = lab.overview || {};
-  if (ov.note) return h('div.lab-empty', {}, h('p', {}, ov.note));
+  if (ov.note) return [h('div.lab-empty', {}, h('p', {}, ov.note)), ...labPast(bar)];
   const issues = ov.issues || [];
   const out = [];
   out.push(h('section.lab-sec', {},
@@ -966,12 +970,12 @@ function labView() {
     issues.length ? h('ul.issues', {}, issues.map((i) => h('li.issue.' + i.severity, {},
       h('div.issue-top', {}, h('span.sev', {}, i.severity === 'critical' ? 'crit' : 'warn'), h('span.src', {}, i.source)),
       h('p', {}, i.summary),
+      i.affects?.length > 0 && h('small', {}, 'Took down: ' + i.affects.join(', ')),
       i.hint && h('small', {}, i.hint),
       h('div.issue-act', {},
         h('button.chip', { type: 'button', onclick: () => ask(`${name}, look into this: ${i.summary}`) }, 'Look into it'),
         h('button.chip', { type: 'button', onclick: () => send(S.chat, `${name}, fix this if you can, then tell me what you did: ${i.summary}`) }, 'Fix it')))))
       : h('p.d-empty', {}, 'All clear.')));
-  const bar = (pctUsed) => h('span.meter', { style: { '--p': Math.min(100, pctUsed || 0) + '%' }, 'aria-hidden': 'true' }, h('i'));
   if (ov.docker) {
     out.push(h('section.lab-sec', {}, h('h3', {}, 'Docker'),
       h('dl.lab-rows', {}, ov.docker.map((d) => h('div', {},
@@ -994,9 +998,42 @@ function labView() {
         (tn.pools || []).map((p) => h('div', {}, h('dt', {}, p.pool), h('dd', {}, bar(p.used_percent), `${p.status?.toLowerCase()} · ${p.used_percent ?? '?'}%`))),
         tn.apps && h('div', {}, h('dt', {}, 'apps'), h('dd', {}, Object.entries(tn.apps).map(([k, v]) => `${v} ${k}`).join(', '))))));
   }
+  out.push(...labPast(bar));
   if (ov.config_problems) out.push(h('p.err', {}, 'Setup problems: ' + ov.config_problems));
   out.push(h('p.d-empty', {}, `Checked ${relTime(new Date(S.labAt).toISOString())}. ${name} watches this on its own and messages you (on Discord or wherever you talk) when something breaks.`));
   return out;
+}
+
+// labPast shows what the lab's history knows: disks that are filling up,
+// problems of the last week, and what changed.
+function labPast(bar) {
+  const past = S.labPast || {};
+  const out = [];
+  const filling = (past.trends || []).filter((t) => t.days_to_full && t.days_to_full <= 180);
+  if (filling.length) {
+    out.push(h('section.lab-sec', {}, h('h3', {}, 'Filling up'),
+      h('dl.lab-rows', {}, filling.slice(0, 6).map((t) => h('div', { title: `${t.used} used, ${t.per_day} a day over the last ${t.over_days} days` },
+        h('dt', {}, t.label), h('dd', {}, bar(t.used_percent), `~${t.days_to_full} days left`))))));
+  }
+  const over = (past.incidents || []).filter((i) => i.cleared_at && !i.caused_by);
+  if (over.length) {
+    out.push(h('section.lab-sec', {}, h('h3', {}, 'Over this week', h('span.n', {}, String(over.length))),
+      h('ul.lab-past', {}, over.slice(0, 8).map((i) => h('li', {},
+        h('span', {}, i.summary),
+        h('small', {}, `${relTime(i.opened_at)} · lasted ${lasted(i.opened_at, i.cleared_at)}${i.flaps ? ` · came back ${i.flaps}×` : ''}${(i.notes || []).some((n) => n.kind === 'action') ? ` · ${S.bot?.name || 'Patch'} stepped in` : ''}`))))));
+  }
+  if (past.changes?.length) {
+    out.push(h('section.lab-sec', {}, h('h3', {}, 'What changed'),
+      h('ul.lab-past', {}, past.changes.slice(0, 8).map((c) => h('li', {},
+        c.detail ? h('details', {}, h('summary', {}, c.summary), h('pre', {}, c.detail)) : h('span', {}, c.summary),
+        h('small', {}, relTime(c.at)))))));
+  }
+  return out;
+}
+
+function lasted(from, to) {
+  const m = Math.max(1, Math.round((new Date(to) - new Date(from)) / 60000));
+  return m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
 }
 
 // ---------- routines ----------
@@ -1220,7 +1257,7 @@ async function signOut() {
 const SETTING_SECTIONS = {
   ai: ['model', 'fallback_model', 'cheap_model'],
   spending: ['budget.daily_usd', 'budget.monthly_usd', 'budget.ask_above_usd', 'model_usd_per_mtok_in', 'model_usd_per_mtok_out'],
-  homelab: ['homelab.autofix'],
+  homelab: ['homelab.autofix', 'homelab.critical_anytime', 'homelab.heartbeat_url'],
   behaviour: ['consistency_check', 'checkin_days', 'history_tokens'],
   web: ['web_search', 'search_url', 'pdf_engine', 'document_chars'],
   voice: ['local_voice', 'voice.keep_audio', 'transcribe_model', 'transcribe_url', 'speech_url', 'speech_model', 'speech_voice', 'speech_usd_per_1k_chars'],
@@ -1230,7 +1267,7 @@ const SETTING_LABELS = {
   model: 'Main model', fallback_model: 'Fallback model', cheap_model: 'Small model', model_url: 'Model server',
   'budget.daily_usd': 'Daily cap (USD)', 'budget.monthly_usd': 'Monthly cap (USD)', 'budget.ask_above_usd': 'Ask before spending more than (USD)',
   model_usd_per_mtok_in: 'Price per million prompt tokens (USD)', model_usd_per_mtok_out: 'Price per million reply tokens (USD)',
-  'homelab.autofix': 'Fix problems on its own', consistency_check: 'Personality check', checkin_days: 'Check in after quiet days', history_tokens: 'Conversation history (tokens)',
+  'homelab.autofix': 'Fix problems on its own', 'homelab.critical_anytime': 'Critical alerts at any hour', 'homelab.heartbeat_url': 'Heartbeat address', consistency_check: 'Personality check', checkin_days: 'Check in after quiet days', history_tokens: 'Conversation history (tokens)',
   web_search: 'Web search', search_url: 'SearXNG address', pdf_engine: 'PDF reader', document_chars: 'PDF text kept (characters)',
   local_voice: 'Use the voice plugin', 'voice.keep_audio': 'Keep recordings you send', transcribe_model: 'Transcription model', transcribe_url: 'Transcription server', speech_url: 'Speech server',
   speech_model: 'Speech model', speech_voice: 'Voice', speech_usd_per_1k_chars: 'Speech price per 1,000 characters (USD)',

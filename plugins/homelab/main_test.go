@@ -44,6 +44,9 @@ func (f *fakeDocker) handler() http.Handler {
 		 "HostConfig":{"RestartPolicy":{"Name":"unless-stopped"}},"Mounts":[{"Type":"volume","Source":"pgdata","Destination":"/var/lib/postgresql/data","RW":true}],
 		 "NetworkSettings":{"Ports":{},"Networks":{"backend":{}}}}`)
 	})
+	mux.HandleFunc("GET /containers/{name}/stats", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"memory_stats":{"usage":300,"limit":1000,"stats":{"inactive_file":100}}}`)
+	})
 	mux.HandleFunc("GET /containers/db/logs", func(w http.ResponseWriter, r *http.Request) {
 		// Multiplexed: stdout then stderr.
 		for _, c := range []struct {
@@ -97,6 +100,10 @@ func fakeProxmox(t *testing.T, posts *[]string) http.Handler {
 			data(w, `[{"storage":"local-lvm","node":"pve1","status":"available","disk":90,"maxdisk":100,"shared":0},
 			 {"storage":"nas","node":"pve1","status":"available","disk":10,"maxdisk":100,"shared":1},
 			 {"storage":"nas","node":"pve2","status":"available","disk":10,"maxdisk":100,"shared":1}]`)
+		case path == "/cluster/backup", path == "/version":
+			data(w, map[bool]string{true: `{"version":"9.0.3"}`, false: `[]`}[path == "/version"])
+		case strings.HasSuffix(path, "/config"):
+			data(w, `{"cores":2,"description":"root password is hunter2","cipassword":"hunter2"}`)
 		case path == "/cluster/tasks":
 			now := time.Now().Unix()
 			data(w, fmt.Sprintf(`[{"upid":"UPID:pve1:1","node":"pve1","type":"vzdump","id":"100","status":"job errors","starttime":%d,"endtime":%d},
@@ -316,7 +323,7 @@ func TestToolsListAndReadOnly(t *testing.T) {
 	}
 	for n, d := range ts {
 		ro := d["annotations"].(map[string]any)["readOnlyHint"].(bool)
-		if want := !strings.HasSuffix(n, "_action") && !strings.HasSuffix(n, "_recover"); ro != want {
+		if want := !strings.HasSuffix(n, "_action") && !strings.HasSuffix(n, "_recover") && n != "docker_container_update"; ro != want {
 			t.Errorf("%s: readOnlyHint %v, want %v", n, ro, want)
 		}
 	}
@@ -341,8 +348,8 @@ func TestNothingConfigured(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &server{lab: newLab(cfg, nil)}
-	if n := len(s.tools()); n != 2 {
-		t.Fatalf("with nothing set up, want only the two homelab tools, got %d", n)
+	if n := len(s.tools()); n != 3 {
+		t.Fatalf("with nothing set up, want only the three homelab tools, got %d", n)
 	}
 	out, _ := s.tools()[0].run(t.Context(), nil)
 	if !strings.Contains(out, "HOMELAB_DOCKER_HOSTS") {
@@ -680,6 +687,36 @@ func TestRecover(t *testing.T) {
 	out, _ = h.call("truenas_apps", nil)
 	if !strings.Contains(out, `"state": "crashed"`) || !strings.Contains(out, `"upgrade_available": true`) {
 		t.Errorf("apps: %s", out)
+	}
+}
+
+func TestRedactAddresses(t *testing.T) {
+	for in, want := range map[string]string{
+		"DATABASE_URL: postgres://app:pa$$word@db/app":   "DATABASE_URL: postgres://app:[hidden]@db/app",
+		"U: postgres://app:p@ss/w$ord@db:5432/app":       "U: postgres://app:[hidden]@db:5432/app",
+		"U: postgres://app:${DB_PW}@db/app":              "U: postgres://app:${DB_PW}@db/app",
+		"U: postgres://app:${DB_PW:-letmein}@db/app":     "U: postgres://app:[hidden]@db/app",
+		"U: https://ghp_0123456789abcdef@github.com/a/b": "U: https://[hidden]@github.com/a/b",
+		"U: ssh://git@github.com/a/b":                    "U: ssh://git@github.com/a/b",
+		"U: http://web:8080/x":                           "U: http://web:8080/x",
+		"U: redis://:hunter2@r,redis://:hunter3@s":       "U: redis://:[hidden]@r,redis://:[hidden]@s",
+		"U: postgres://app:one,two@db/app":               "U: postgres://app:[hidden]@db/app",
+		"U: mongodb://app:one,two@a:1,b:2/app":           "U: mongodb://app:[hidden]@a:1,b:2/app",
+		"U: redis://r:6379,redis://:a,b@s":               "U: redis://r:6379,redis://:[hidden]@s",
+		"U: postgres://app:it's@db/app":                  "U: postgres://app:[hidden]@db/app",
+		`U: postgres://app:one',two@db/app`:              `U: postgres://app:[hidden]@db/app`,
+		`U: postgres://app:one",'two@db/app`:             `U: postgres://app:[hidden]@db/app`,
+		`U: ["http://web:80","redis://:a@s"]`:            `U: ["http://web:80","redis://:[hidden]@s"]`,
+		`U: "http://web:80"`:                             `U: "http://web:80"`,
+		"U: smtp://me@home.org:pw@mail:25":               "U: smtp://me@home.org:[hidden]@mail:25",
+		"U: smtp://o'brien:pw@mail:25":                   "U: smtp://o'brien:[hidden]@mail:25",
+		"U: https://ghp_0123456789abcdef:x@github.com/a": "U: https://[hidden]:[hidden]@github.com/a",
+		"DB_PASSWORD: ${DB_PW:-letmein}":                 "DB_PASSWORD: [hidden]",
+		"DB_PASSWORD: ${DB_PW:?set it}":                  "DB_PASSWORD: ${DB_PW:?set it}",
+	} {
+		if got := redactCompose(in); got != want {
+			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
 	}
 }
 

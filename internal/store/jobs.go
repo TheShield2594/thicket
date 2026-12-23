@@ -31,6 +31,15 @@ type Job struct {
 	// Event names what fired a trigger job ("server → tool"); "" for a
 	// webhook call. Not stored.
 	Event string
+	// Lab is what a run on homelab problems is about. Not stored.
+	Lab *LabRun
+}
+
+// LabRun is what a job that fired on homelab issues is looking into.
+type LabRun struct {
+	Incidents []int64 // empty when the lab's history isn't running
+	Critical  bool
+	Alert     string // what to say if no model can look into it
 }
 
 const (

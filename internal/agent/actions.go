@@ -275,6 +275,9 @@ func (e *Engine) recordAction(ctx context.Context, t *turn, tool *Tool, args jso
 	}
 	act := e.describe(ctx, t, tool, args, out)
 	act.said = e.Secrets.Redact(act.said) // whatever wrote it, no secret is stored or shown
+	if t.job != nil && t.job.Lab != nil {
+		_ = e.DB.AddLabNote(ctx, t.job.Lab.Incidents, "action", act.said)
+	}
 	detail := e.redactJSON(args, 500)
 	id := e.addTrail(ctx, t.user.ID, t.char.ID, store.TrailAction, act.said, detail, act.undo)
 	label := act.label

@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/theshield2594/thicket/internal/scheduler"
 	"github.com/theshield2594/thicket/internal/store"
 )
 
@@ -211,7 +212,11 @@ func (e *Engine) pollOnce(ctx context.Context, jobID int64) {
 	}
 	// At a spend cap, wait: a fire couldn't run, and items seen now would
 	// be lost. They're picked up once heartbeats resume.
-	if e.Budget.HeartbeatPause(ctx, j.Character) != "" || e.paused(ctx, j.Character) != nil {
+	// The homelab is the exception: it's still watched, and new issues go
+	// out as plain alerts (labwatch.go).
+	lab := isLabWatch(tr) && e.managedPlugins(ctx)[labPlugin]
+	capped := e.Budget.HeartbeatPause(ctx, j.Character)
+	if capped != "" && !lab || e.paused(ctx, j.Character) != nil {
 		return // paused too: items are picked up once it's resumed
 	}
 	// Access is checked on every poll, not only when the trigger was made:
@@ -276,6 +281,13 @@ func (e *Engine) pollOnce(ctx context.Context, jobID int64) {
 	for _, k := range tr.Seen {
 		prev[k] = true
 	}
+	var issues map[string]store.LabIssue
+	var incidents map[string]store.LabIncident
+	known := func(key string) bool { return prev[key] }
+	if lab {
+		issues, incidents = e.labItems(ctx, items)
+		known = func(key string) bool { return labKnown(prev, key) }
+	}
 	if !tr.Primed {
 		// First look: remember what's already there, fire on nothing.
 		_ = e.DB.SavePoll(ctx, tr.JobID, keysOf(items, nil), "")
@@ -283,7 +295,7 @@ func (e *Engine) pollOnce(ctx context.Context, jobID int64) {
 	}
 	var matched []item
 	for _, it := range items {
-		if !prev[it.key] && Matches(tr.Match, it.text) {
+		if !known(it.key) && Matches(tr.Match, it.text) {
 			matched = append(matched, it)
 		}
 	}
@@ -303,14 +315,39 @@ func (e *Engine) pollOnce(ctx context.Context, jobID int64) {
 		jj := *j
 		jj.Event = tr.Server + " → " + tr.Tool
 		jj.Payload = eventPayload(batch, len(matched)-len(batch))
-		if err := e.Fire(jj); err != nil {
+		if lab {
+			jj.Lab = labRun(batch, issues, incidents)
+			jj.Payload += e.labContext(ctx, batch, issues, incidents)
+		}
+		var err error
+		if capped == "" {
+			err = e.Fire(jj)
+		}
+		if lab && e.paused(ctx, j.Character) == nil && (capped != "" || errors.Is(err, scheduler.ErrHeld) || errors.Is(err, scheduler.ErrTooMany)) {
+			// No run can look into it, and waiting would hide it.
+			why := capped
+			if why == "" {
+				why = shortErr(err)
+			}
+			if user, uerr := e.DB.UserByID(ctx, j.UserID); uerr == nil {
+				e.labAlert(ctx, user, char, jj, "I couldn't look into it: "+why)
+				err = nil
+			} else {
+				err = uerr // offered again at the next poll
+			}
+		}
+		if err != nil {
 			errText = "new items found, but the job couldn't start: " + err.Error()
 			for _, it := range batch {
 				pending[it.key] = true
 			}
 		}
 	}
-	_ = e.DB.SavePoll(ctx, tr.JobID, keysOf(items, pending), errText)
+	seen := keysOf(items, pending)
+	if lab {
+		seen = append(seen, e.labStill(ctx, prev, items)...)
+	}
+	_ = e.DB.SavePoll(ctx, tr.JobID, seen, errText)
 }
 
 // pollRefusal says why a trigger may not poll now, or "".

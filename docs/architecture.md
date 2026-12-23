@@ -606,6 +606,26 @@ In the commons chat (`Config.CommonsRef`), `respond` turns an
 @mention of another sprig in the reply into a handoff when the sprig
 didn't call `handoff` itself. All handoffs are logged as kind `handoff`.
 
+## The lab watch
+
+`internal/agent/labwatch.go` runs beside the triggers, without a model.
+Every 5 minutes it calls the homelab plugin's `homelab_snapshot` (hidden
+from models) and keeps the result in `lab_incidents`, `lab_notes`,
+`lab_samples`, `lab_items` and `lab_changes` (schema v38). The plugin
+itself only knows the present.
+
+- An incident is over after two reads without it. If its host is out of
+  reach, not seeing it means nothing. Back within 30 minutes, it's the
+  same incident in a new round.
+- The `homelab_issues` trigger keys issues by id and round instead of by
+  content, so a moving percentage or a blink doesn't fire, and a return
+  after the all-clear always does.
+- Its runs carry a `store.LabRun`: which incidents, whether one is
+  critical (it skips the worth-saying gate, quiet hours and the budget),
+  and the plain alert to send if no model can run.
+- `homelab.heartbeat_url` is called only after a read that worked and was
+  stored.
+
 ## Reliability rules
 
 - Success is checked in code: exit status, API responses, run records. The

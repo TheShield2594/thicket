@@ -60,6 +60,8 @@ var Known = []Key{
 	{"voice.keep_audio", "keep the recordings people send from the web app (push-to-talk and voice messages) with their message, until message retention removes it (true/false; off = a recording is dropped once it's transcribed, and only the words are kept)", "bool"},
 	{"speech_usd_per_1k_chars", "what OpenRouter speech costs per 1,000 characters read aloud, for the spend caps (a local speech server costs nothing)", "float"},
 	{"homelab.autofix", "let the bot fix common problems on its own and tell you after: start or restart a container, VM or TrueNAS app that should be running (at most 3 times an hour each); anything else still asks (true/false)", "bool"},
+	{"homelab.critical_anytime", "send alerts about critical homelab problems (a host, pool or site that's down) right away, even in quiet hours or past the day's message limit; warnings always wait (true/false)", "bool"},
+	{"homelab.heartbeat_url", "an address to call every 5 minutes while the homelab is being watched, such as a Healthchecks.io check or an Uptime Kuma push monitor: that service then tells you when Thicket itself goes quiet (empty = off)", "url"},
 	{"digest.day", "the day the host sends each adult the weekly digest (what each sprig did, what needs them, what it cost), in their own timezone: sunday to saturday, or off", "choice"},
 	{"digest.time", "the time of day the weekly digest goes out, in each adult's own timezone, as HH:MM (24-hour)", "clock"},
 }
@@ -124,6 +126,7 @@ func (s *Settings) defaults() map[string]string {
 		"budget.ask_above_usd":                "0.25",
 		"consistency_check":                   "true",
 		"homelab.autofix":                     "true",
+		"homelab.critical_anytime":            "true",
 		"checkin_days":                        "3",
 		"limits.tool_calls_per_minute":        "30",
 		"limits.actions_per_hour":             "20",

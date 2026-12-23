@@ -170,6 +170,13 @@ func (a argReader) num(k string, def, lo, hi int) int {
 	return min(max(n, lo), hi)
 }
 
+func (a argReader) yes(k string) bool {
+	if b, ok := a[k].(bool); ok {
+		return b
+	}
+	return truthy(a.str(k))
+}
+
 func asJSON(v any) (string, error) {
 	b, err := json.MarshalIndent(v, "", " ")
 	return string(b), err
