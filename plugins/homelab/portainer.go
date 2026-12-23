@@ -250,16 +250,25 @@ func redactCompose(s string) string {
 			lines[i] = m[1] + "[hidden]"
 		}
 	}
-	// Before the addresses: a password=a@b in one would end it at the wrong @.
-	s = secretParam.ReplaceAllStringFunc(strings.Join(lines, "\n"), func(p string) string {
+	// A NUL, which YAML can't hold, keeps the addresses of a list apart.
+	s = nextURL.ReplaceAllString(strings.Join(lines, "\n"), "$1\x00$2")
+	// Before the addresses: a ?password=a@b in one would end it at the wrong
+	// @. But the match may itself sit in an address's password, so the @ stays
+	// until those are done, marked by a \x01.
+	s = secretParam.ReplaceAllStringFunc(s, func(p string) string {
 		m := secretParam.FindStringSubmatch(p)
-		if varRef.MatchString(m[2]) {
+		v := m[2]
+		if n := len(v); n > 1 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
+			v = v[1 : n-1]
+		}
+		if varRef.MatchString(v) {
 			return p
+		}
+		if strings.Contains(v, "@") {
+			return m[1] + "[hidden]@\x01" + m[3]
 		}
 		return m[1] + "[hidden]" + m[3]
 	})
-	// A NUL, which YAML can't hold, keeps the addresses of a list apart.
-	s = nextURL.ReplaceAllString(s, "$1\x00$2")
 	s = urlUser.ReplaceAllStringFunc(s, func(u string) string {
 		user, pw, both := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(u, "://"), "@"), ":")
 		if len(user) >= 16 && !varRef.MatchString(user) { // may be a token
@@ -280,7 +289,8 @@ func redactCompose(s string) string {
 		}
 		return m[1] + ":[hidden]@"
 	})
-	return strings.ReplaceAll(s, "\x00", "")
+	s = strings.ReplaceAll(s, "=[hidden]@\x01", "=[hidden]")
+	return strings.NewReplacer("\x00", "", "\x01", "").Replace(s)
 }
 
 // varRef is a value that only names a variable. One with a default
@@ -299,7 +309,7 @@ var bareUser = regexp.MustCompile(`([^\s:/@"'=\x00]+):((?:[^\s/\x00]|/[^\s/\x00]
 
 // secretParam matches a secret given by name inside a value: ?password=x in
 // an address, --token=x in a command, Password=x in a connection string.
-var secretParam = regexp.MustCompile(`(?im)([\w.-]*(?:PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIALS?)[\w.-]*=)((?:\$\{[^}\n]*\}|"[^"\n]*"|'[^'\n]*'|[^&\s])+?)(["'\]},]*(?:[&\s]|$))`)
+var secretParam = regexp.MustCompile(`(?im)([\w.-]*(?:PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIALS?)[\w.-]*=)((?:\$\{[^}\n\x00]*\}|"[^"\n\x00]*"|'[^'\n\x00]*'|[^&\s\x00])+?)(["'\]},]*(?:[&\s\x00]|$))`)
 
 // nextURL is where the next address of a comma-separated list starts.
 var nextURL = regexp.MustCompile(`(,["']?)([A-Za-z][A-Za-z0-9+.-]*://)`)
